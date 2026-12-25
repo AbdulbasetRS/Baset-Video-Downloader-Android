@@ -79,10 +79,11 @@ public class Downloader {
             YoutubeDL.getInstance().init(app);
             FFmpeg.getInstance().init(app);
 
-            workDir = new File(app.getExternalFilesDir(null), "work");
-            if (workDir.exists()) {
-                deleteChildren(workDir);
-            } else if (!workDir.mkdirs() && !workDir.exists()) {
+            // a fresh folder per run: a leftover file from an earlier download of the same
+            // video can otherwise be picked up as this run's output, or block the merge
+            File workRoot = new File(app.getExternalFilesDir(null), "work");
+            workDir = new File(workRoot, "run-" + System.currentTimeMillis());
+            if (!workDir.mkdirs() && !workDir.exists()) {
                 throw new IOException(app.getString(R.string.err_temp_dir));
             }
 
@@ -106,6 +107,7 @@ public class Downloader {
             }
 
             listener.onStage("download");
+            final long startedAt = System.currentTimeMillis() - 1000L;
             Function3<Float, Long, String, Unit> callback = new Function3<Float, Long, String, Unit>() {
                 @Override
                 public Unit invoke(Float percent, Long eta, String line) {
@@ -122,24 +124,42 @@ public class Downloader {
             }
 
             listener.onStage("processing");
-            File produced = newestFile(workDir);
+            File produced = OutputFinder.find(workDir, startedAt);
             if (produced == null || produced.length() == 0L) {
-                listener.onFailed(app.getString(R.string.err_no_file), fullLog);
+                listener.onFailed(app.getString(R.string.err_no_file),
+                        fullLog + "\n\n--- work folder after the run ---\n" + listWorkDir(workDir));
                 return;
             }
 
-            String rawName = produced.getName();
-            String fileName = rawName.startsWith("bvd_") ? rawName.substring(4) : rawName;
-            long size = produced.length();
+            final String fileName = OutputFinder.displayName(produced);
+            final long size = produced.length();
 
-            listener.onStage("saving");
-            Uri uri = publish(produced, fileName, saveTree);
-            listener.onFinished(fileName, uri, qualityLabel(qualityIndex), size);
+            // The save is a separate step from the download: if it fails, say so and show why,
+            // instead of reporting the (successful) yt-dlp log as if the download had failed.
+            try {
+                listener.onStage("saving");
+                Uri uri = publish(produced, fileName, saveTree);
+                listener.onFinished(fileName, uri, qualityLabel(qualityIndex), size);
+            } catch (Exception saveError) {
+                listener.onFailed(app.getString(R.string.err_save_failed, describe(saveError)),
+                        fullLog + "\n\n--- save step failed ---\n" + stackTrace(saveError));
+            }
         } catch (Exception e) {
-            listener.onFailed(describe(e), fullLog.isEmpty() ? stackTrace(e) : fullLog);
+            listener.onFailed(describe(e),
+                    fullLog.isEmpty() ? stackTrace(e) : fullLog + "\n\n--- app error ---\n" + stackTrace(e));
         } finally {
             if (workDir != null) {
                 deleteChildren(workDir);
+                File parent = workDir.getParentFile();
+                //noinspection ResultOfMethodCallIgnored
+                workDir.delete();
+                if (parent != null) {
+                    String[] rest = parent.list();
+                    if (rest != null && rest.length == 0) {
+                        //noinspection ResultOfMethodCallIgnored
+                        parent.delete();
+                    }
+                }
             }
         }
     }
@@ -199,8 +219,8 @@ public class Downloader {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
             values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                    Environment.DIRECTORY_DOWNLOADS + "/" + SUBFOLDER);
+            String relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + SUBFOLDER;
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
             // Insert into the collection that matches the media type. A row in the Downloads
             // collection has no media type, so gallery apps never index it as a video or a
@@ -215,6 +235,9 @@ public class Downloader {
             } else {
                 collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
             }
+            // a deleted file can leave a trashed row at the same path, and the insert then
+            // fails or is ignored; clear the way first
+            deleteRowsAt(collection, relativePath, fileName);
             Uri target = app.getContentResolver().insert(collection, values);
             if (target == null) {
                 throw new IOException(app.getString(R.string.err_media_insert));
@@ -249,6 +272,9 @@ public class Downloader {
             throw new IOException(app.getString(R.string.err_downloads_dir));
         }
         File dest = new File(dir, fileName);
+        if (dest.exists() && !dest.delete()) {
+            throw new IOException(app.getString(R.string.err_media_write));
+        }
         try (InputStream in = new FileInputStream(source);
              OutputStream out = new FileOutputStream(dest)) {
             copy(in, out);
@@ -256,6 +282,32 @@ public class Downloader {
         android.media.MediaScannerConnection.scanFile(app,
                 new String[]{dest.getAbsolutePath()}, new String[]{mime}, null);
         return Uri.fromFile(dest);
+    }
+
+    /**
+     * Removes any MediaStore row already sitting at the same relative path and display name.
+     * Deleting a file from the gallery can leave a trashed row behind, and an insert for the
+     * same name then fails or is silently ignored.
+     */
+    private void deleteRowsAt(Uri collection, String relativePath, String displayName) {
+        try {
+            String selection = MediaStore.MediaColumns.RELATIVE_PATH + "=? AND "
+                    + MediaStore.MediaColumns.DISPLAY_NAME + "=?";
+            String[] args = new String[]{relativePath, displayName};
+            java.util.List<Long> ids = new java.util.ArrayList<>();
+            try (android.database.Cursor cursor = app.getContentResolver().query(
+                    collection, new String[]{MediaStore.MediaColumns._ID}, selection, args, null)) {
+                if (cursor != null) {
+                    while (cursor.moveToNext()) ids.add(cursor.getLong(0));
+                }
+            }
+            for (Long id : ids) {
+                app.getContentResolver().delete(
+                        android.content.ContentUris.withAppendedId(collection, id), null, null);
+            }
+        } catch (Exception ignored) {
+            // if this fails the insert below still runs and its own error is reported
+        }
     }
 
     /** Writes the finished file into the folder the user picked with the system picker. */
@@ -299,20 +351,16 @@ public class Downloader {
         return "application/octet-stream";
     }
 
-    private static File newestFile(File dir) {
-        File[] files = dir.listFiles();
-        if (files == null) return null;
-        File best = null;
-        for (File f : files) {
-            if (!f.isFile()) continue;
-            String name = f.getName();
-            if (name.endsWith(".part") || name.endsWith(".ytdl") || name.endsWith(".temp")) continue;
-            if (best == null || f.lastModified() > best.lastModified()
-                    || (f.lastModified() == best.lastModified() && f.length() > best.length())) {
-                best = f;
-            }
+    private static String listWorkDir(File dir) {
+        StringBuilder sb = new StringBuilder();
+        File[] files = dir == null ? null : dir.listFiles();
+        if (files == null || files.length == 0) {
+            return "(empty or unreadable: " + (dir == null ? "null" : dir.getAbsolutePath()) + ")";
         }
-        return best;
+        for (File f : files) {
+            sb.append(f.getName()).append("  ").append(f.length()).append(" bytes\n");
+        }
+        return sb.toString();
     }
 
     private static void deleteChildren(File dir) {

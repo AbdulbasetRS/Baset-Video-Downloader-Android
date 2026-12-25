@@ -67,7 +67,7 @@
     <string name="settings_folder_failed">Cannot open the folder picker</string>
     <string name="settings_engine_title">Engine (yt-dlp)</string>
     <string name="settings_about_title">About</string>
-    <string name="settings_version">Baset Video Downloader 1.3.0</string>
+    <string name="settings_version">Baset Video Downloader 1.4.0</string>
     <string name="open_file">Open file</string>
     <string name="page_prev">Previous</string>
     <string name="page_next">Next</string>
@@ -115,4 +115,5 @@
     <string name="lang_english">English</string>
     <string name="engine_placeholder">—</string>
     <string name="about_intro">A lightweight app for downloading videos from YouTube, Instagram, Facebook, TikTok and X straight to your phone. Paste a link, pick a quality or audio only, and the file lands in your Downloads folder and shows up in your gallery right away.\n\nI built it as an open-source mobile companion to the desktop app, with the downloader engine updating itself inside the app so it keeps working as the sites change.</string>
+    <string name="err_save_failed">Save failed: %1$s</string>
 </resources>
