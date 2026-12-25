@@ -1,18 +1,22 @@
 package com.abdulbaset.basetvideodownloader;
 
 import android.Manifest;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.ListView;
-import android.widget.ProgressBar;
-import android.widget.Spinner;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -22,7 +26,19 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.textfield.MaterialAutoCompleteTextView;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
+import com.yausername.youtubedl_android.YoutubeDL;
+
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -34,52 +50,97 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity implements Downloader.Listener {
 
     private static final int REQ_WRITE = 1001;
+    private static final int REQ_COOKIES = 1002;
+    private static final String PREFS = "bvd_prefs";
+    private static final String KEY_ENGINE_FIRST_UPDATE = "engine_first_update";
 
-    private EditText urlInput;
-    private Spinner qualitySpinner;
-    private Button downloadButton;
-    private Button clearButton;
-    private ProgressBar progressBar;
-    private TextView statusText;
+    private TextInputLayout linkField;
+    private TextInputEditText urlInput;
+    private MaterialAutoCompleteTextView qualityInput;
+    private MaterialButton downloadButton;
+    private MaterialButton copyErrorButton;
+    private MaterialButton hideErrorButton;
+    private MaterialButton importCookiesButton;
+    private MaterialButton clearCookiesButton;
+    private MaterialCardView progressCard;
+    private MaterialCardView errorCard;
+    private LinearProgressIndicator progressBar;
+    private TextView stageText;
+    private TextView percentText;
+    private TextView etaText;
+    private TextView doneText;
+    private TextView errorText;
+    private TextView cookiesStatus;
     private TextView emptyHistory;
-    private ListView historyList;
+    private LinearLayout historyContainer;
+    private MaterialToolbar toolbar;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final List<HistoryStore.Item> historyItems = new ArrayList<>();
-    private ArrayAdapter<String> historyAdapter;
 
     private volatile boolean busy = false;
+    private int selectedQuality = 0;
     private String pendingUrl;
     private int pendingQuality;
+    private String[] qualityOptions;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        urlInput = findViewById(R.id.urlInput);
-        qualitySpinner = findViewById(R.id.qualitySpinner);
-        downloadButton = findViewById(R.id.downloadButton);
-        clearButton = findViewById(R.id.clearButton);
-        progressBar = findViewById(R.id.progressBar);
-        statusText = findViewById(R.id.statusText);
-        emptyHistory = findViewById(R.id.emptyHistory);
-        historyList = findViewById(R.id.historyList);
+        toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
 
-        ArrayAdapter<CharSequence> qualityAdapter = ArrayAdapter.createFromResource(
-                this, R.array.quality_options, android.R.layout.simple_spinner_item);
-        qualityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        qualitySpinner.setAdapter(qualityAdapter);
+        linkField = findViewById(R.id.linkField);
+        urlInput = findViewById(R.id.urlInput);
+        qualityInput = findViewById(R.id.qualityInput);
+        downloadButton = findViewById(R.id.downloadButton);
+        progressCard = findViewById(R.id.progressCard);
+        errorCard = findViewById(R.id.errorCard);
+        progressBar = findViewById(R.id.progressBar);
+        stageText = findViewById(R.id.stageText);
+        percentText = findViewById(R.id.percentText);
+        etaText = findViewById(R.id.etaText);
+        doneText = findViewById(R.id.doneText);
+        errorText = findViewById(R.id.errorText);
+        copyErrorButton = findViewById(R.id.copyErrorButton);
+        hideErrorButton = findViewById(R.id.hideErrorButton);
+        cookiesStatus = findViewById(R.id.cookiesStatus);
+        importCookiesButton = findViewById(R.id.importCookiesButton);
+        clearCookiesButton = findViewById(R.id.clearCookiesButton);
+        emptyHistory = findViewById(R.id.emptyHistory);
+        historyContainer = findViewById(R.id.historyContainer);
+
+        qualityOptions = getResources().getStringArray(R.array.quality_options);
+        qualityInput.setSimpleItems(qualityOptions);
+        qualityInput.setText(qualityOptions[0], false);
+        qualityInput.setOnItemClickListener((parent, view, position, id) -> {
+            selectedQuality = position;
+            qualityInput.clearFocus();
+        });
 
         downloadButton.setOnClickListener(v -> onDownloadClicked());
-        clearButton.setOnClickListener(v -> {
-            HistoryStore.clear(this);
-            refreshHistory();
+        copyErrorButton.setOnClickListener(v -> copyErrorToClipboard());
+        hideErrorButton.setOnClickListener(v -> errorCard.setVisibility(View.GONE));
+        importCookiesButton.setOnClickListener(v -> pickCookiesFile());
+        clearCookiesButton.setOnClickListener(v -> {
+            File f = cookiesFile();
+            if (f.exists() && f.delete()) {
+                toast(getString(R.string.cookies_cleared));
+            }
+            updateCookiesStatus();
         });
-        historyList.setOnItemClickListener((parent, view, position, id) -> openItem(position));
 
+        updateEngineLabel();
+        updateCookiesStatus();
         refreshHistory();
         handleIncomingIntent(getIntent());
+
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_ENGINE_FIRST_UPDATE, false)) {
+            runEngineUpdate(true);
+        }
     }
 
     @Override
@@ -95,6 +156,7 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         String url = firstUrl(text);
         if (url != null) {
             urlInput.setText(url);
+            linkField.setError(null);
         }
     }
 
@@ -109,28 +171,106 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         return null;
     }
 
-    private void onDownloadClicked() {
-        String url = urlInput.getText().toString().trim();
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            Toast.makeText(this, R.string.err_bad_url, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (busy) {
-            Toast.makeText(this, R.string.err_busy, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        int quality = qualitySpinner.getSelectedItemPosition();
+    // ---------------- menu ----------------
 
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.main_menu, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.action_update_engine) {
+            runEngineUpdate(false);
+            return true;
+        }
+        if (id == R.id.action_import_cookies) {
+            pickCookiesFile();
+            return true;
+        }
+        if (id == R.id.action_clear_cookies) {
+            File f = cookiesFile();
+            if (f.exists() && f.delete()) {
+                toast(getString(R.string.cookies_cleared));
+            }
+            updateCookiesStatus();
+            return true;
+        }
+        if (id == R.id.action_clear_history) {
+            HistoryStore.clear(this);
+            refreshHistory();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    // ---------------- engine ----------------
+
+    private void updateEngineLabel() {
+        String version;
+        try {
+            version = YoutubeDL.getInstance().version(getApplicationContext());
+        } catch (Exception e) {
+            version = null;
+        }
+        if (toolbar != null) {
+            if (version == null || version.trim().isEmpty()) {
+                toolbar.setSubtitle(null);
+            } else {
+                toolbar.setSubtitle(getString(R.string.engine_label, version));
+            }
+        }
+    }
+
+    private void runEngineUpdate(final boolean firstRun) {
+        toast(getString(firstRun ? R.string.engine_first_run : R.string.engine_updating));
+        executor.execute(() -> {
+            try {
+                YoutubeDL.getInstance().init(getApplicationContext());
+                YoutubeDL.UpdateStatus status = YoutubeDL.getInstance()
+                        .updateYoutubeDL(getApplicationContext(), YoutubeDL.UpdateChannel._STABLE);
+                final String version = YoutubeDL.getInstance().version(getApplicationContext());
+                runOnUiThread(() -> {
+                    updateEngineLabel();
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putBoolean(KEY_ENGINE_FIRST_UPDATE, true).apply();
+                    String message = (status == YoutubeDL.UpdateStatus.DONE)
+                            ? getString(R.string.engine_updated, String.valueOf(version))
+                            : getString(R.string.engine_uptodate, String.valueOf(version));
+                    toast(message);
+                });
+            } catch (Exception e) {
+                final String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                runOnUiThread(() -> toast(getString(R.string.engine_update_failed, message)));
+            }
+        });
+    }
+
+    // ---------------- download ----------------
+
+    private void onDownloadClicked() {
+        String url = urlInput.getText() == null ? "" : urlInput.getText().toString().trim();
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            linkField.setError(getString(R.string.err_bad_url));
+            return;
+        }
+        linkField.setError(null);
+        if (busy) {
+            toast(getString(R.string.err_busy));
+            return;
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             pendingUrl = url;
-            pendingQuality = quality;
+            pendingQuality = selectedQuality;
             ActivityCompat.requestPermissions(this,
                     new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_WRITE);
             return;
         }
-        startDownload(url, quality);
+        startDownload(url, selectedQuality);
     }
 
     @Override
@@ -142,7 +282,7 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
                 && pendingUrl != null) {
             startDownload(pendingUrl, pendingQuality);
         } else {
-            Toast.makeText(this, R.string.err_permission, Toast.LENGTH_LONG).show();
+            toast(getString(R.string.err_permission));
         }
         pendingUrl = null;
     }
@@ -150,35 +290,39 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     private void startDownload(final String url, final int quality) {
         busy = true;
         downloadButton.setEnabled(false);
+        errorCard.setVisibility(View.GONE);
+        progressCard.setVisibility(View.VISIBLE);
+        doneText.setVisibility(View.GONE);
+        etaText.setText("");
+        percentText.setText(getString(R.string.percent_format, 0));
         progressBar.setIndeterminate(true);
-        progressBar.setProgress(0);
-        statusText.setText(R.string.status_preparing);
+        stageText.setText(R.string.stage_preparing);
 
+        final File cookies = cookiesFile().exists() ? cookiesFile() : null;
         executor.execute(() -> {
             Downloader downloader = new Downloader(MainActivity.this, MainActivity.this);
-            downloader.download(url, quality);
+            downloader.download(url, quality, cookies);
         });
     }
-
-    // ---- Downloader.Listener (called from the worker thread) ----
 
     @Override
     public void onStage(final String stage) {
         runOnUiThread(() -> {
-            if (isFinishing()) return;
+            if (isFinishing() || isDestroyed()) return;
+            progressCard.setVisibility(View.VISIBLE);
             if ("prep".equals(stage)) {
                 progressBar.setIndeterminate(true);
-                statusText.setText(R.string.status_preparing);
+                stageText.setText(R.string.stage_preparing);
             } else if ("download".equals(stage)) {
                 progressBar.setIndeterminate(false);
-                progressBar.setProgress(0);
-                statusText.setText(R.string.status_downloading);
+                progressBar.setProgressCompat(0, false);
+                stageText.setText(R.string.stage_downloading);
             } else if ("processing".equals(stage)) {
                 progressBar.setIndeterminate(true);
-                statusText.setText(R.string.status_processing);
+                stageText.setText(R.string.stage_processing);
             } else if ("saving".equals(stage)) {
                 progressBar.setIndeterminate(true);
-                statusText.setText(R.string.status_saving);
+                stageText.setText(R.string.stage_saving);
             }
         });
     }
@@ -186,66 +330,209 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     @Override
     public void onProgress(final float percent, final long etaSeconds) {
         runOnUiThread(() -> {
-            if (isFinishing()) return;
+            if (isFinishing() || isDestroyed()) return;
             int value = (int) Math.max(0, Math.min(100, percent));
             progressBar.setIndeterminate(false);
-            progressBar.setProgress(value);
-            String text = getString(R.string.status_downloading) + " " + value + "%";
-            if (etaSeconds > 0) {
-                text += " • " + formatEta(etaSeconds);
-            }
-            statusText.setText(text);
+            progressBar.setProgressCompat(value, true);
+            percentText.setText(getString(R.string.percent_format, value));
+            etaText.setText(etaSeconds > 0 ? getString(R.string.eta_format, formatEta(etaSeconds)) : "");
         });
     }
 
     @Override
-    public void onFinished(final String fileName, final Uri uri, final String quality) {
+    public void onFinished(final String fileName, final Uri uri, final String quality, final long sizeBytes) {
         runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
             busy = false;
             downloadButton.setEnabled(true);
             progressBar.setIndeterminate(false);
-            progressBar.setProgress(100);
-            statusText.setText(getString(R.string.status_done, fileName));
+            progressBar.setProgressCompat(100, true);
+            percentText.setText(getString(R.string.percent_format, 100));
+            etaText.setText("");
+            stageText.setText(R.string.stage_idle);
+            doneText.setVisibility(View.VISIBLE);
+            doneText.setText(getString(R.string.status_done, fileName));
             HistoryStore.add(MainActivity.this,
-                    new HistoryStore.Item(fileName, uri.toString(), quality, System.currentTimeMillis()));
+                    new HistoryStore.Item(fileName, uri.toString(), quality, sizeBytes, System.currentTimeMillis()));
             urlInput.setText("");
             refreshHistory();
-            Toast.makeText(MainActivity.this, R.string.toast_saved, Toast.LENGTH_SHORT).show();
+            toast(getString(R.string.toast_saved));
         });
     }
 
     @Override
-    public void onFailed(final String message) {
+    public void onFailed(final String message, final String fullLog) {
         runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
             busy = false;
             downloadButton.setEnabled(true);
             progressBar.setIndeterminate(false);
-            progressBar.setProgress(0);
-            statusText.setText(getString(R.string.status_failed, message));
+            progressBar.setProgressCompat(0, false);
+            percentText.setText(getString(R.string.percent_format, 0));
+            etaText.setText("");
+            progressCard.setVisibility(View.GONE);
+            stageText.setText(R.string.status_failed);
+            errorText.setText(fullLog == null || fullLog.trim().isEmpty() ? message : fullLog);
+            errorCard.setVisibility(View.VISIBLE);
         });
     }
 
-    // ---- history ----
+    private void copyErrorToClipboard() {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) return;
+        clipboard.setPrimaryClip(ClipData.newPlainText("yt-dlp", errorText.getText()));
+        toast(getString(R.string.error_copied));
+    }
+
+    // ---------------- cookies ----------------
+
+    private File cookiesFile() {
+        return new File(getFilesDir(), "cookies.txt");
+    }
+
+    private void pickCookiesFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        try {
+            startActivityForResult(intent, REQ_COOKIES);
+        } catch (Exception e) {
+            toast(getString(R.string.cookies_bad));
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_COOKIES || resultCode != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        Uri uri = data.getData();
+        String displayName = queryDisplayName(uri);
+        File target = cookiesFile();
+        File temp = new File(getCacheDir(), "cookies_import.txt");
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             OutputStream out = new FileOutputStream(temp)) {
+            if (in == null) throw new Exception("no stream");
+            byte[] buffer = new byte[16 * 1024];
+            int read;
+            long total = 0;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+                total += read;
+                if (total > 8L * 1024 * 1024) break;
+            }
+            out.flush();
+        } catch (Exception e) {
+            toast(getString(R.string.cookies_bad));
+            return;
+        }
+        if (!looksLikeCookies(temp)) {
+            //noinspection ResultOfMethodCallIgnored
+            temp.delete();
+            toast(getString(R.string.cookies_bad));
+            return;
+        }
+        try {
+            if (target.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                target.delete();
+            }
+            if (!temp.renameTo(target)) {
+                copyFile(temp, target);
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+            }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("cookies_source", displayName == null ? "cookies.txt" : displayName).apply();
+            toast(getString(R.string.cookies_imported));
+        } catch (Exception e) {
+            toast(getString(R.string.cookies_bad));
+        }
+        updateCookiesStatus();
+    }
+
+    private static boolean looksLikeCookies(File file) {
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            byte[] head = new byte[512];
+            int read = in.read(head);
+            if (read <= 0) return false;
+            String text = new String(head, 0, read, "UTF-8");
+            String lower = text.toLowerCase(Locale.US);
+            return lower.contains("netscape") || lower.contains("http cookie file") || text.contains("\t");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String queryDisplayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) return cursor.getString(index);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static void copyFile(File source, File target) throws Exception {
+        try (InputStream in = new java.io.FileInputStream(source);
+             OutputStream out = new FileOutputStream(target)) {
+            byte[] buffer = new byte[16 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            out.flush();
+        }
+    }
+
+    private void updateCookiesStatus() {
+        File file = cookiesFile();
+        if (file.exists() && file.length() > 0) {
+            String source = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getString("cookies_source", "cookies.txt");
+            cookiesStatus.setText(getString(R.string.cookies_set, source + " • " + formatBytes(file.length())));
+        } else {
+            cookiesStatus.setText(R.string.cookies_none);
+        }
+    }
+
+    // ---------------- history ----------------
 
     private void refreshHistory() {
         historyItems.clear();
         historyItems.addAll(HistoryStore.load(this));
+        historyContainer.removeAllViews();
+        emptyHistory.setVisibility(historyItems.isEmpty() ? View.VISIBLE : View.GONE);
 
-        List<String> rows = new ArrayList<>();
+        LayoutInflater inflater = LayoutInflater.from(this);
         DateFormat format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
         for (HistoryStore.Item item : historyItems) {
-            String when = item.time > 0 ? format.format(new Date(item.time)) : "";
-            rows.add(item.name + "\n" + item.quality + (when.isEmpty() ? "" : " • " + when));
+            View row = inflater.inflate(R.layout.item_history, historyContainer, false);
+            TextView name = row.findViewById(R.id.itemName);
+            TextView meta = row.findViewById(R.id.itemMeta);
+            name.setText(item.name);
+
+            StringBuilder metaText = new StringBuilder();
+            if (item.quality != null && !item.quality.isEmpty()) metaText.append(item.quality);
+            if (item.size > 0) {
+                if (metaText.length() > 0) metaText.append(" • ");
+                // keep "12.4 MB" together inside the RTL line
+                metaText.append('\u202A').append(formatBytes(item.size)).append('\u202C');
+            }
+            if (item.time > 0) {
+                if (metaText.length() > 0) metaText.append(" • ");
+                metaText.append(format.format(new Date(item.time)));
+            }
+            meta.setText(metaText.toString());
+            row.setOnClickListener(v -> openItem(item));
+            historyContainer.addView(row);
         }
-        historyAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, rows);
-        historyList.setAdapter(historyAdapter);
-        emptyHistory.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
-        historyList.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
-    private void openItem(int position) {
-        if (position < 0 || position >= historyItems.size()) return;
-        HistoryStore.Item item = historyItems.get(position);
+    private void openItem(HistoryStore.Item item) {
         try {
             Uri uri;
             if (item.uri.startsWith("content://")) {
@@ -261,15 +548,37 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this, R.string.err_open, Toast.LENGTH_SHORT).show();
+            toast(getString(R.string.err_open));
         }
+    }
+
+    // ---------------- helpers ----------------
+
+    private static String formatBytes(long bytes) {
+        if (bytes <= 0) return "";
+        String[] units = {"B", "KB", "MB", "GB"};
+        double value = bytes;
+        int unit = 0;
+        while (value >= 1024 && unit < units.length - 1) {
+            value /= 1024;
+            unit++;
+        }
+        return String.format(Locale.US, unit == 0 ? "%.0f %s" : "%.1f %s", value, units[unit]);
     }
 
     private static String formatEta(long seconds) {
         if (seconds <= 0) return "";
         long minutes = seconds / 60;
         long rest = seconds % 60;
+        if (minutes >= 60) {
+            long hours = minutes / 60;
+            return String.format(Locale.US, "%d:%02d:%02d", hours, minutes % 60, rest);
+        }
         return String.format(Locale.US, "%02d:%02d", minutes, rest);
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     @Override

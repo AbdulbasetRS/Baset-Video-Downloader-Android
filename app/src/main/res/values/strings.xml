@@ -1,25 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Baset Video Downloader</string>
-    <string name="title">تحميل الفيديوهات</string>
-    <string name="subtitle">الصق لينك من يوتيوب أو فيسبوك أو إنستجرام أو تويتر</string>
-    <string name="url_hint">https://...</string>
-    <string name="quality_label">الجودة</string>
+
+    <string name="card_download_title">تحميل فيديو</string>
+    <string name="card_download_subtitle">الصق لينك من يوتيوب أو فيسبوك أو إنستجرام أو تويتر</string>
+    <string name="link_hint">لينك الفيديو</string>
+    <string name="quality_hint">الجودة</string>
     <string name="download">تحميل</string>
+
+    <string name="stage_idle">جاهز</string>
+    <string name="stage_preparing">جاري تحضير المحرك…</string>
+    <string name="stage_downloading">جاري التحميل</string>
+    <string name="stage_processing">جاري المعالجة والتحويل…</string>
+    <string name="stage_saving">جاري الحفظ في التنزيلات…</string>
+    <string name="percent_format">%1$d%%</string>
+    <string name="eta_format">الباقي %1$s</string>
+    <string name="status_done">تم الحفظ: %1$s</string>
+    <string name="status_failed">فشل التحميل</string>
+
+    <string name="error_title">التفاصيل</string>
+    <string name="error_hide">إخفاء</string>
+    <string name="error_copy">نسخ</string>
+    <string name="error_copied">تم نسخ التفاصيل</string>
+
+    <string name="cookies_title">كوكيز (اختياري)</string>
+    <string name="cookies_subtitle">لو موقع طلب تسجيل دخول (إنستجرام أو يوتيوب)، استورد ملف cookies.txt من متصفحك.</string>
+    <string name="cookies_none">مفيش ملف كوكيز مستورد</string>
+    <string name="cookies_set">مستورد: %1$s</string>
+    <string name="cookies_import">استيراد ملف كوكيز</string>
+    <string name="cookies_clear">مسح</string>
+    <string name="cookies_cleared">تم مسح الكوكيز</string>
+    <string name="cookies_bad">الملف مش صالح — لازم يكون بصيغة Netscape (cookies.txt)</string>
+    <string name="cookies_pick_title">اختار ملف cookies.txt</string>
+    <string name="cookies_imported">تم استيراد الكوكيز</string>
+
     <string name="history_title">آخر التحميلات</string>
     <string name="history_empty">مفيش تحميلات لسه</string>
     <string name="clear_history">مسح السجل</string>
     <string name="save_note">الملفات بتتحفظ في مجلد Download/Baset Video Downloader</string>
-    <string name="status_ready">جاهز</string>
-    <string name="status_preparing">جاري تحضير المحرك (أول مرة بس)…</string>
-    <string name="status_downloading">جاري التحميل…</string>
-    <string name="status_processing">جاري المعالجة والتحويل…</string>
-    <string name="status_saving">جاري الحفظ في التنزيلات…</string>
-    <string name="status_done">تم الحفظ: %1$s</string>
-    <string name="status_failed">فشل التحميل: %1$s</string>
+
+    <string name="engine_update">تحديث المحرك</string>
+    <string name="engine_label">yt-dlp %1$s</string>
+    <string name="engine_unknown">المحرك غير معروف</string>
+    <string name="engine_updating">جاري تحديث المحرك…</string>
+    <string name="engine_updated">تم تحديث المحرك إلى %1$s</string>
+    <string name="engine_uptodate">المحرك محدّث (%1$s)</string>
+    <string name="engine_update_failed">فشل تحديث المحرك: %1$s</string>
+    <string name="engine_first_run">جاري تحديث المحرك لأول مرة…</string>
+
     <string name="err_bad_url">الصق لينك صحيح يبدأ بـ http</string>
     <string name="err_busy">فيه تحميل شغال دلوقتي، استنى يخلص</string>
     <string name="err_permission">التطبيق محتاج إذن الكتابة على التخزين عشان يحفظ الملف</string>
     <string name="err_open">مش قادر أفتح الملف</string>
     <string name="toast_saved">تم الحفظ في التنزيلات</string>
+    <string name="item_meta">%1$s • %2$s</string>
 </resources>

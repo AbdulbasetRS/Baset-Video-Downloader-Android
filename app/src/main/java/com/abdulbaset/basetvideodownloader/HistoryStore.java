@@ -23,12 +23,14 @@ public final class HistoryStore {
         public final String name;
         public final String uri;
         public final String quality;
+        public final long size;
         public final long time;
 
-        public Item(String name, String uri, String quality, long time) {
+        public Item(String name, String uri, String quality, long size, long time) {
             this.name = name;
             this.uri = uri;
             this.quality = quality;
+            this.size = size;
             this.time = time;
         }
 
@@ -57,6 +59,7 @@ public final class HistoryStore {
                         obj.optString("name", ""),
                         obj.optString("uri", ""),
                         obj.optString("quality", ""),
+                        obj.optLong("size", 0L),
                         obj.optLong("time", 0L)));
             }
         } catch (Exception ignored) {
@@ -85,6 +88,7 @@ public final class HistoryStore {
                 obj.put("name", item.name);
                 obj.put("uri", item.uri);
                 obj.put("quality", item.quality);
+                obj.put("size", item.size);
                 obj.put("time", item.time);
             } catch (Exception ignored) {
             }

@@ -1,0 +1,116 @@
+package com.abdulbaset.basetvideodownloader;
+
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.view.View;
+import android.view.ViewGroup;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 34, qualifiers = "ar-rEG-w411dp-h891dp-xxhdpi")
+public class ScreenshotTest {
+
+    private static final int W = 1080;
+    private static final int H = 2340;
+    private static final String OUT_DIR = "/workspace/bvd/shots";
+
+    @Before
+    public void setUp() {
+        new File(OUT_DIR).mkdirs();
+    }
+
+    private MainActivity launch() {
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        app.getSharedPreferences("bvd_prefs", Context.MODE_PRIVATE).edit()
+                .putBoolean("engine_first_update", true).apply();
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        return controller.get();
+    }
+
+    private void capture(Activity activity, String name) throws Exception {
+        // let label float, progress and card animations settle before drawing
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3));
+        View decor = activity.getWindow().getDecorView();
+        decor.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, W, H);
+        decor.getViewTreeObserver().dispatchOnGlobalLayout();
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+        Bitmap bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        decor.draw(canvas);
+        File out = new File(OUT_DIR, name);
+        try (OutputStream os = new FileOutputStream(out)) {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, os);
+        }
+        System.out.println("WROTE " + out.getAbsolutePath() + " " + out.length() + " bytes");
+    }
+
+    @Test
+    public void home_empty() throws Exception {
+        MainActivity activity = launch();
+        capture(activity, "shot_1_home.png");
+    }
+
+    @Test
+    public void downloading_progress() throws Exception {
+        MainActivity activity = launch();
+        com.google.android.material.textfield.TextInputEditText url = activity.findViewById(R.id.urlInput);
+        url.setText("https://www.youtube.com/watch?v=aqz-KE-bpKQ");
+        activity.onStage("download");
+        activity.onProgress(42f, 95L);
+        capture(activity, "shot_2_progress.png");
+    }
+
+    @Test
+    public void error_full_log() throws Exception {
+        MainActivity activity = launch();
+        com.google.android.material.textfield.TextInputEditText url = activity.findViewById(R.id.urlInput);
+        url.setText("https://www.instagram.com/p/DhDdbM6Rbt3/");
+        String log = "exit code: 1\n"
+                + "command: --no-playlist --no-mtime --no-part -o /data/user/0/com.abdulbaset.basetvideodownloader/files/work/bvd_%(title).80s.%(ext)s -f bv*+ba/b --merge-output-format mp4 https://www.instagram.com/p/DhDdbM6Rbt3/\n\n"
+                + "--- stderr ---\n"
+                + "WARNING: Your yt-dlp version (2025.11.12) is older than 90 days!\n"
+                + "WARNING: [Instagram] DhDdbM6Rbt3: General metadata extraction failed (some metadata might be missing).\n"
+                + "WARNING: [Instagram] Main webpage is locked behind the login page. Retrying with embed webpage (some metadata might be missing).\n"
+                + "ERROR: [Instagram] DhDdbM6Rbt3: Requested content is not available, rate-limit reached or login required. Use --cookies-from-browser or --cookies for the authentication. See https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp for how to manually pass cookies\n";
+        activity.onFailed("Requested content is not available, rate-limit reached or login required.", log);
+        capture(activity, "shot_3_error.png");
+    }
+
+    @Test
+    @Config(sdk = 34, qualifiers = "ar-rEG-w411dp-h891dp-night-xxhdpi")
+    public void history_dark() throws Exception {
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        long now = System.currentTimeMillis();
+        HistoryStore.clear(app);
+        HistoryStore.add(app, new HistoryStore.Item(
+                "Baset Video Downloader - شرح البرنامج.mp4", "content://media/external/downloads/1",
+                "MP4 1080p", 48L * 1024 * 1024, now - 3600_000L));
+        HistoryStore.add(app, new HistoryStore.Item(
+                "أغنية هادية.mp3", "content://media/external/downloads/2",
+                "MP3", 4L * 1024 * 1024 + 512 * 1024, now - 26 * 3600_000L));
+        HistoryStore.add(app, new HistoryStore.Item(
+                "instagram_reel.mp4", "content://media/external/downloads/3",
+                "MP4 أفضل جودة", 12L * 1024 * 1024, now - 50 * 3600_000L));
+        MainActivity activity = launch();
+        capture(activity, "shot_4_history_dark.png");
+    }
+}

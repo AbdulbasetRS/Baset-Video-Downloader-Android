@@ -24,8 +24,8 @@ import kotlin.Unit;
 import kotlin.jvm.functions.Function3;
 
 /**
- * Wraps yt-dlp (youtubedl-android) + ffmpeg: downloads a single link to a temp file,
- * then copies it into the public Downloads folder.
+ * Wraps yt-dlp (youtubedl-android) plus ffmpeg: downloads one link into a temp
+ * file, then copies it into the public Downloads folder.
  */
 public class Downloader {
 
@@ -34,9 +34,9 @@ public class Downloader {
 
         void onProgress(float percent, long etaSeconds);
 
-        void onFinished(String fileName, Uri uri, String quality);
+        void onFinished(String fileName, Uri uri, String quality, long sizeBytes);
 
-        void onFailed(String message);
+        void onFailed(String message, String fullLog);
     }
 
     public static final String SUBFOLDER = "Baset Video Downloader";
@@ -51,12 +51,12 @@ public class Downloader {
 
     public static String qualityLabel(int index) {
         switch (index) {
-            case 1: return "MP4 - 1080p";
-            case 2: return "MP4 - 720p";
-            case 3: return "MP4 - 480p";
-            case 4: return "MP4 - 360p";
+            case 1: return "MP4 1080p";
+            case 2: return "MP4 720p";
+            case 3: return "MP4 480p";
+            case 4: return "MP4 360p";
             case 5: return "MP3";
-            default: return "MP4 - أفضل جودة";
+            default: return "MP4 أفضل جودة";
         }
     }
 
@@ -71,8 +71,9 @@ public class Downloader {
     }
 
     /** Blocking. Call from a worker thread. */
-    public void download(String url, int qualityIndex) {
+    public void download(String url, int qualityIndex, File cookiesFile) {
         File workDir = null;
+        String fullLog = "";
         try {
             listener.onStage("prep");
             YoutubeDL.getInstance().init(app);
@@ -90,6 +91,9 @@ public class Downloader {
             request.addOption("--no-mtime");
             request.addOption("--no-part");
             request.addOption("-o", new File(workDir, "bvd_%(title).80s.%(ext)s").getAbsolutePath());
+            if (cookiesFile != null && cookiesFile.isFile() && cookiesFile.length() > 0) {
+                request.addOption("--cookies", cookiesFile.getAbsolutePath());
+            }
 
             if (qualityIndex == 5) {
                 request.addOption("-f", "ba/b");
@@ -111,29 +115,79 @@ public class Downloader {
             };
 
             YoutubeDLResponse response = YoutubeDL.getInstance().execute(request, null, callback);
+            fullLog = buildLog(response);
             if (response.getExitCode() != 0) {
-                throw new IOException(shortMessage(response.getErr()));
+                listener.onFailed(lastErrorLine(response), fullLog);
+                return;
             }
 
             listener.onStage("processing");
             File produced = newestFile(workDir);
             if (produced == null || produced.length() == 0L) {
-                throw new IOException("مفيش ملف نزل");
+                listener.onFailed("مفيش ملف نزل", fullLog);
+                return;
             }
 
             String rawName = produced.getName();
             String fileName = rawName.startsWith("bvd_") ? rawName.substring(4) : rawName;
+            long size = produced.length();
 
             listener.onStage("saving");
             Uri uri = publish(produced, fileName);
-            listener.onFinished(fileName, uri, qualityLabel(qualityIndex));
+            listener.onFinished(fileName, uri, qualityLabel(qualityIndex), size);
         } catch (Exception e) {
-            listener.onFailed(describe(e));
+            listener.onFailed(describe(e), fullLog.isEmpty() ? stackTrace(e) : fullLog);
         } finally {
             if (workDir != null) {
                 deleteChildren(workDir);
             }
         }
+    }
+
+    private static String buildLog(YoutubeDLResponse response) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("exit code: ").append(response.getExitCode()).append('\n');
+        sb.append("command: ").append(joinCommand(response)).append("\n\n");
+        String err = response.getErr();
+        String out = response.getOut();
+        if (err != null && !err.trim().isEmpty()) {
+            sb.append("--- stderr ---\n").append(err.trim()).append('\n');
+        }
+        if (out != null && !out.trim().isEmpty()) {
+            sb.append("\n--- stdout ---\n").append(out.trim()).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String joinCommand(YoutubeDLResponse response) {
+        StringBuilder sb = new StringBuilder();
+        if (response.getCommand() != null) {
+            for (Object part : response.getCommand()) {
+                if (sb.length() > 0) sb.append(' ');
+                sb.append(part);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String lastErrorLine(YoutubeDLResponse response) {
+        String err = response.getErr();
+        if (err == null || err.trim().isEmpty()) {
+            return "exit code " + response.getExitCode();
+        }
+        String last = "";
+        for (String line : err.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("ERROR:")) {
+                last = trimmed.substring(6).trim();
+            }
+        }
+        if (last.isEmpty()) {
+            String[] lines = err.trim().split("\n");
+            last = lines[lines.length - 1].trim();
+        }
+        if (last.length() > 300) last = last.substring(0, 300);
+        return last;
     }
 
     private Uri publish(File source, String fileName) throws IOException {
@@ -144,20 +198,33 @@ public class Downloader {
             values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
             values.put(MediaStore.MediaColumns.RELATIVE_PATH,
                     Environment.DIRECTORY_DOWNLOADS + "/" + SUBFOLDER);
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
             Uri target = app.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
             if (target == null) {
                 throw new IOException("مش قادر أضيف الملف للتنزيلات");
             }
-            OutputStream out = app.getContentResolver().openOutputStream(target);
-            if (out == null) {
-                throw new IOException("مش قادر أكتب في التنزيلات");
+            try {
+                OutputStream out = app.getContentResolver().openOutputStream(target);
+                if (out == null) {
+                    throw new IOException("مش قادر أكتب في التنزيلات");
+                }
+                try (InputStream in = new FileInputStream(source)) {
+                    copy(in, out);
+                } finally {
+                    out.close();
+                }
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                app.getContentResolver().update(target, done, null, null);
+                return target;
+            } catch (IOException e) {
+                // do not leave a half-written row behind in the Downloads collection
+                try {
+                    app.getContentResolver().delete(target, null, null);
+                } catch (Exception ignored) {
+                }
+                throw e;
             }
-            try (InputStream in = new FileInputStream(source)) {
-                copy(in, out);
-            } finally {
-                out.close();
-            }
-            return target;
         }
 
         File dir = new File(Environment.getExternalStoragePublicDirectory(
@@ -221,19 +288,6 @@ public class Downloader {
         }
     }
 
-    private static String shortMessage(String text) {
-        if (text == null) return "خطأ غير معروف";
-        String last = "";
-        for (String line : text.split("\n")) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty()) continue;
-            last = trimmed;
-        }
-        if (last.startsWith("ERROR:")) last = last.substring(6).trim();
-        if (last.length() > 300) last = last.substring(0, 300);
-        return last.isEmpty() ? "خطأ غير معروف" : last;
-    }
-
     private static String describe(Exception e) {
         String message = e.getMessage();
         if (message == null || message.trim().isEmpty()) {
@@ -241,5 +295,11 @@ public class Downloader {
         }
         if (message.length() > 300) message = message.substring(0, 300);
         return message;
+    }
+
+    private static String stackTrace(Exception e) {
+        java.io.StringWriter sw = new java.io.StringWriter();
+        e.printStackTrace(new java.io.PrintWriter(sw));
+        return sw.toString();
     }
 }
