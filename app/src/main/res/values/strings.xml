@@ -13,6 +13,7 @@
     <string name="stage_downloading">جاري التحميل</string>
     <string name="stage_processing">جاري المعالجة والتحويل…</string>
     <string name="stage_saving">جاري الحفظ في التنزيلات…</string>
+    <string name="stage_converting">جاري تحويل الفيديو لصيغة قابلة للتشغيل…</string>
     <string name="percent_format">%1$d%%</string>
     <string name="eta_format">الباقي %1$s</string>
     <string name="status_done">تم الحفظ: %1$s</string>
@@ -33,6 +34,9 @@
     <string name="cookies_bad">الملف مش صالح — لازم يكون بصيغة Netscape (cookies.txt)</string>
     <string name="cookies_pick_title">اختار ملف cookies.txt</string>
     <string name="cookies_imported">تم استيراد الكوكيز</string>
+    <string name="cookies_line_none">ملف الكوكيز: مش محمّل</string>
+    <string name="cookies_line_loaded">ملف الكوكيز: %1$s</string>
+    <string name="cookies_settings_hint">الكوكيز بقت في الإعدادات</string>
 
     <string name="history_title">آخر التحميلات</string>
     <string name="history_empty">مفيش تحميلات لسه</string>

@@ -60,8 +60,6 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     private MaterialButton downloadButton;
     private MaterialButton copyErrorButton;
     private MaterialButton hideErrorButton;
-    private MaterialButton importCookiesButton;
-    private MaterialButton clearCookiesButton;
     private MaterialCardView progressCard;
     private MaterialCardView errorCard;
     private LinearProgressIndicator progressBar;
@@ -70,7 +68,6 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     private TextView etaText;
     private TextView doneText;
     private TextView errorText;
-    private TextView cookiesStatus;
     private TextView emptyHistory;
     private LinearLayout historyContainer;
     private LinearLayout pager;
@@ -113,9 +110,6 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         errorText = findViewById(R.id.errorText);
         copyErrorButton = findViewById(R.id.copyErrorButton);
         hideErrorButton = findViewById(R.id.hideErrorButton);
-        cookiesStatus = findViewById(R.id.cookiesStatus);
-        importCookiesButton = findViewById(R.id.importCookiesButton);
-        clearCookiesButton = findViewById(R.id.clearCookiesButton);
         emptyHistory = findViewById(R.id.emptyHistory);
         historyContainer = findViewById(R.id.historyContainer);
         pager = findViewById(R.id.pager);
@@ -144,17 +138,8 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         });
         copyErrorButton.setOnClickListener(v -> copyErrorToClipboard());
         hideErrorButton.setOnClickListener(v -> errorCard.setVisibility(View.GONE));
-        importCookiesButton.setOnClickListener(v -> pickCookiesFile());
-        clearCookiesButton.setOnClickListener(v -> {
-            File f = cookiesFile();
-            if (f.exists() && f.delete()) {
-                toast(getString(R.string.cookies_cleared));
-            }
-            updateCookiesStatus();
-        });
 
         updateEngineLabel();
-        updateCookiesStatus();
         refreshHistory();
         handleIncomingIntent(getIntent());
 
@@ -209,18 +194,6 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         }
         if (id == R.id.action_update_engine) {
             runEngineUpdate(false);
-            return true;
-        }
-        if (id == R.id.action_import_cookies) {
-            pickCookiesFile();
-            return true;
-        }
-        if (id == R.id.action_clear_cookies) {
-            File f = cookiesFile();
-            if (f.exists() && f.delete()) {
-                toast(getString(R.string.cookies_cleared));
-            }
-            updateCookiesStatus();
             return true;
         }
         if (id == R.id.action_clear_history) {
@@ -323,7 +296,7 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         progressBar.setIndeterminate(true);
         stageText.setText(R.string.stage_preparing);
 
-        final File cookies = cookiesFile().exists() ? cookiesFile() : null;
+        final File cookies = CookieStore.loaded(this) ? CookieStore.file(this) : null;
         final Uri saveTree = SaveLocation.treeUri(this);
         executor.execute(() -> {
             Downloader downloader = new Downloader(MainActivity.this, MainActivity.this);
@@ -346,6 +319,12 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             } else if ("processing".equals(stage)) {
                 progressBar.setIndeterminate(true);
                 stageText.setText(R.string.stage_processing);
+            } else if ("converting".equals(stage)) {
+                progressBar.setIndeterminate(false);
+                progressBar.setProgressCompat(0, false);
+                stageText.setText(R.string.stage_converting);
+                percentText.setText(getString(R.string.percent_format, 0));
+                etaText.setText("");
             } else if ("saving".equals(stage)) {
                 progressBar.setIndeterminate(true);
                 stageText.setText(R.string.stage_saving);
@@ -411,121 +390,6 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         if (clipboard == null) return;
         clipboard.setPrimaryClip(ClipData.newPlainText("yt-dlp", errorText.getText()));
         toast(getString(R.string.error_copied));
-    }
-
-    // ---------------- cookies ----------------
-
-    private File cookiesFile() {
-        return new File(getFilesDir(), "cookies.txt");
-    }
-
-    private void pickCookiesFile() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        try {
-            startActivityForResult(intent, REQ_COOKIES);
-        } catch (Exception e) {
-            toast(getString(R.string.cookies_bad));
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_COOKIES || resultCode != RESULT_OK || data == null || data.getData() == null) {
-            return;
-        }
-        Uri uri = data.getData();
-        String displayName = queryDisplayName(uri);
-        File target = cookiesFile();
-        File temp = new File(getCacheDir(), "cookies_import.txt");
-        try (InputStream in = getContentResolver().openInputStream(uri);
-             OutputStream out = new FileOutputStream(temp)) {
-            if (in == null) throw new Exception("no stream");
-            byte[] buffer = new byte[16 * 1024];
-            int read;
-            long total = 0;
-            while ((read = in.read(buffer)) != -1) {
-                out.write(buffer, 0, read);
-                total += read;
-                if (total > 8L * 1024 * 1024) break;
-            }
-            out.flush();
-        } catch (Exception e) {
-            toast(getString(R.string.cookies_bad));
-            return;
-        }
-        if (!looksLikeCookies(temp)) {
-            //noinspection ResultOfMethodCallIgnored
-            temp.delete();
-            toast(getString(R.string.cookies_bad));
-            return;
-        }
-        try {
-            if (target.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                target.delete();
-            }
-            if (!temp.renameTo(target)) {
-                copyFile(temp, target);
-                //noinspection ResultOfMethodCallIgnored
-                temp.delete();
-            }
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString("cookies_source", displayName == null ? "cookies.txt" : displayName).apply();
-            toast(getString(R.string.cookies_imported));
-        } catch (Exception e) {
-            toast(getString(R.string.cookies_bad));
-        }
-        updateCookiesStatus();
-    }
-
-    private static boolean looksLikeCookies(File file) {
-        try (InputStream in = new java.io.FileInputStream(file)) {
-            byte[] head = new byte[512];
-            int read = in.read(head);
-            if (read <= 0) return false;
-            String text = new String(head, 0, read, "UTF-8");
-            String lower = text.toLowerCase(Locale.US);
-            return lower.contains("netscape") || lower.contains("http cookie file") || text.contains("\t");
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private String queryDisplayName(Uri uri) {
-        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (index >= 0) return cursor.getString(index);
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
-    }
-
-    private static void copyFile(File source, File target) throws Exception {
-        try (InputStream in = new java.io.FileInputStream(source);
-             OutputStream out = new FileOutputStream(target)) {
-            byte[] buffer = new byte[16 * 1024];
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                out.write(buffer, 0, read);
-            }
-            out.flush();
-        }
-    }
-
-    private void updateCookiesStatus() {
-        File file = cookiesFile();
-        if (file.exists() && file.length() > 0) {
-            String source = getSharedPreferences(PREFS, MODE_PRIVATE)
-                    .getString("cookies_source", "cookies.txt");
-            cookiesStatus.setText(getString(R.string.cookies_set, source + " • " + formatBytes(file.length())));
-        } else {
-            cookiesStatus.setText(R.string.cookies_none);
-        }
     }
 
     // ---------------- history ----------------

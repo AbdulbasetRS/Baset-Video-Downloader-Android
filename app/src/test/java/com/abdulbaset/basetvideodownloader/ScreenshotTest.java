@@ -87,6 +87,16 @@ public class ScreenshotTest {
     }
 
     @Test
+    public void converting_stage() throws Exception {
+        MainActivity activity = launch();
+        com.google.android.material.textfield.TextInputEditText url = activity.findViewById(R.id.urlInput);
+        url.setText("https://www.instagram.com/p/DhDdbM6Rbt3/");
+        activity.onStage("converting");
+        activity.onProgress(37f, -1L);
+        capture(activity, "shot_13_converting.png");
+    }
+
+    @Test
     public void error_full_log() throws Exception {
         MainActivity activity = launch();
         com.google.android.material.textfield.TextInputEditText url = activity.findViewById(R.id.urlInput);
@@ -128,6 +138,20 @@ public class ScreenshotTest {
                 .putBoolean("engine_first_update", true).apply();
         ActivityController<SettingsActivity> controller = Robolectric.buildActivity(SettingsActivity.class).setup();
         capture(controller.get(), "shot_5_settings.png");
+    }
+
+    @Test
+    public void settings_with_cookies() throws Exception {
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        app.getSharedPreferences("bvd_prefs", Context.MODE_PRIVATE).edit()
+                .putBoolean("engine_first_update", true)
+                .putString("cookies_source", "instagram-cookies.txt").apply();
+        java.io.File file = CookieStore.file(app);
+        try (java.io.OutputStream out = new java.io.FileOutputStream(file)) {
+            out.write(("# Netscape HTTP Cookie File\n.instagram.com\tTRUE\t/\tTRUE\t1800000000\tsessionid\tabc\n").getBytes("UTF-8"));
+        }
+        ActivityController<SettingsActivity> controller = Robolectric.buildActivity(SettingsActivity.class).setup();
+        capture(controller.get(), "shot_12_settings_cookies.png");
     }
 
     @Test

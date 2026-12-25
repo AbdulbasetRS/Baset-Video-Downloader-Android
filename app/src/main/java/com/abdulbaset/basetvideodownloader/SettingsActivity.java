@@ -21,11 +21,13 @@ import java.util.concurrent.Executors;
 public class SettingsActivity extends AppCompatActivity {
 
     private static final int REQ_TREE = 3001;
+    private static final int REQ_COOKIES = 3002;
 
     private TextView folderValue;
     private TextView folderNote;
     private MaterialButton chooseFolder;
     private MaterialButton resetFolder;
+    private TextView cookiesValue;
     private TextView engineValue;
     private MaterialButton updateEngine;
     private MaterialButtonToggleGroup languageGroup;
@@ -46,6 +48,7 @@ public class SettingsActivity extends AppCompatActivity {
         folderNote = findViewById(R.id.folderNote);
         chooseFolder = findViewById(R.id.chooseFolderButton);
         resetFolder = findViewById(R.id.resetFolderButton);
+        cookiesValue = findViewById(R.id.cookiesValue);
         engineValue = findViewById(R.id.engineValue);
         updateEngine = findViewById(R.id.updateEngineButton);
         languageGroup = findViewById(R.id.languageGroup);
@@ -58,6 +61,13 @@ public class SettingsActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.settings_folder_reset, Toast.LENGTH_SHORT).show();
         });
         updateEngine.setOnClickListener(v -> runEngineUpdate());
+        findViewById(R.id.importCookiesButton).setOnClickListener(v -> pickCookiesFile());
+        findViewById(R.id.clearCookiesButton).setOnClickListener(v -> {
+            if (CookieStore.clear(this)) {
+                Toast.makeText(this, R.string.cookies_cleared, Toast.LENGTH_SHORT).show();
+            }
+            updateCookiesUi();
+        });
 
         findViewById(R.id.aboutRow).setOnClickListener(v ->
                 startActivity(new Intent(this, AboutActivity.class)));
@@ -87,7 +97,25 @@ public class SettingsActivity extends AppCompatActivity {
         });
 
         updateFolderUi();
+        updateCookiesUi();
         updateEngineUi();
+    }
+
+    private void pickCookiesFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        try {
+            startActivityForResult(intent, REQ_COOKIES);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.cookies_bad, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void updateCookiesUi() {
+        cookiesValue.setText(CookieStore.statusLine(this));
+        findViewById(R.id.clearCookiesButton).setVisibility(
+                CookieStore.loaded(this) ? View.VISIBLE : View.GONE);
     }
 
     private void pickFolder() {
@@ -106,7 +134,18 @@ public class SettingsActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_TREE || resultCode != RESULT_OK || data == null || data.getData() == null) {
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        if (requestCode == REQ_COOKIES) {
+            Uri picked = data.getData();
+            boolean ok = CookieStore.importFrom(this, picked, CookieStore.displayName(this, picked));
+            Toast.makeText(this, ok ? R.string.cookies_imported : R.string.cookies_bad,
+                    ok ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+            updateCookiesUi();
+            return;
+        }
+        if (requestCode != REQ_TREE) {
             return;
         }
         Uri tree = data.getData();

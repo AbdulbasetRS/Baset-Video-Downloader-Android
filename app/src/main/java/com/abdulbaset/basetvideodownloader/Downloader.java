@@ -2,6 +2,9 @@ package com.abdulbaset.basetvideodownloader;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -12,12 +15,16 @@ import com.yausername.youtubedl_android.YoutubeDL;
 import com.yausername.youtubedl_android.YoutubeDLRequest;
 import com.yausername.youtubedl_android.YoutubeDLResponse;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import kotlin.Unit;
@@ -71,13 +78,22 @@ public class Downloader {
     }
 
     private static String videoFormat(int index) {
+        String cap;
         switch (index) {
-            case 1: return "bv*[height<=1080]+ba/b[height<=1080]/b";
-            case 2: return "bv*[height<=720]+ba/b[height<=720]/b";
-            case 3: return "bv*[height<=480]+ba/b[height<=480]/b";
-            case 4: return "bv*[height<=360]+ba/b[height<=360]/b";
-            default: return "bv*+ba/b";
+            case 1: cap = "[height<=1080]"; break;
+            case 2: cap = "[height<=720]"; break;
+            case 3: cap = "[height<=480]"; break;
+            case 4: cap = "[height<=360]"; break;
+            default: cap = ""; break;
         }
+        // H.264 + AAC first: that pair plays in every gallery, chat app and stock player.
+        // A site that offers nothing else (Instagram) falls through to the plain formats and
+        // the conversion step below turns the result into H.264/AAC.
+        return "bv*[vcodec^=avc1]" + cap + "+ba[acodec^=mp4a]"
+                + "/b[vcodec^=avc1]" + cap
+                + "/bv*" + cap + "+ba"
+                + "/b" + cap
+                + "/b";
     }
 
     /** Blocking. Call from a worker thread. */
@@ -115,6 +131,7 @@ public class Downloader {
                 request.addOption("--audio-quality", "0");
             } else {
                 request.addOption("-f", videoFormat(qualityIndex));
+                request.addOption("-S", "vcodec:h264,acodec:aac");
                 request.addOption("--merge-output-format", "mp4");
             }
 
@@ -136,6 +153,7 @@ public class Downloader {
             }
 
             listener.onStage("processing");
+            String finalName;
             File produced = OutputFinder.find(workDir, startedAt);
             if (produced == null || produced.length() == 0L) {
                 listener.onFailed(app.getString(R.string.err_no_file),
@@ -143,14 +161,29 @@ public class Downloader {
                 return;
             }
 
-            final String fileName = OutputFinder.displayName(produced);
-            final long size = produced.length();
+            File delivered = produced;
+            boolean converted = false;
+            if (qualityIndex != 5) {
+                String originalName = OutputFinder.displayName(produced);
+                delivered = ensurePlayable(produced, workDir);
+                converted = delivered != produced;
+                if (converted) {
+                    produced = delivered;
+                    finalName = stripExtension(originalName) + ".mp4";
+                } else {
+                    finalName = originalName;
+                }
+            } else {
+                finalName = OutputFinder.displayName(produced);
+            }
+            final String fileName = finalName;
+            final long size = delivered.length();
 
             // The save is a separate step from the download: if it fails, say so and show why,
             // instead of reporting the (successful) yt-dlp log as if the download had failed.
             try {
                 listener.onStage("saving");
-                Published published = publish(produced, fileName, saveTree);
+                Published published = publish(delivered, fileName, saveTree);
                 saveVerified = true;
                 listener.onFinished(fileName, published.uri, qualityLabel(qualityIndex), size, published.route);
             } catch (Exception saveError) {
@@ -223,6 +256,180 @@ public class Downloader {
         }
         if (last.length() > 300) last = last.substring(0, 300);
         return last;
+    }
+
+    // ---------------- playable output ----------------
+
+    /** The pair every gallery, chat app and stock player decodes. */
+    private static final String MIME_H264 = "video/avc";
+    private static final String MIME_AAC = "audio/mp4a-latm";
+
+    /**
+     * Instagram hands out VP9 in an mp4 container. Nothing on the phone plays that: the gallery
+     * entry drops and WhatsApp refuses to share the file. When the download is not H.264/AAC,
+     * convert it with the bundled ffmpeg and hand back the converted file.
+     */
+    private File ensurePlayable(File source, File workDir) {
+        String[] codecs = probe(source);
+        boolean videoOk = MIME_H264.equals(codecs[0]);
+        boolean audioOk = codecs[1] == null || MIME_AAC.equals(codecs[1]);
+        if (videoOk && audioOk) {
+            return source;
+        }
+        listener.onStage("converting");
+        File target = new File(workDir, "playable_" + System.currentTimeMillis() + ".mp4");
+        if (transcode(source, target, videoOk, audioOk) && target.length() > 0) {
+            //noinspection ResultOfMethodCallIgnored
+            source.delete();
+            return target;
+        }
+        //noinspection ResultOfMethodCallIgnored
+        target.delete();
+        return source;
+    }
+
+    private String[] probe(File file) {
+        String video = null;
+        String audio = null;
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(file.getAbsolutePath());
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime == null) continue;
+                if (mime.startsWith("video/") && video == null) {
+                    video = mime;
+                } else if (mime.startsWith("audio/") && audio == null) {
+                    audio = mime;
+                }
+            }
+        } catch (Exception e) {
+            // could not read the tracks: convert, it can only make the file more playable
+            return new String[]{"video/unknown", "audio/unknown"};
+        } finally {
+            try {
+                extractor.release();
+            } catch (Exception ignored) {
+            }
+        }
+        return new String[]{video, audio};
+    }
+
+    private boolean transcode(File source, File target, boolean copyVideo, boolean copyAudio) {
+        File binDir = new File(app.getApplicationInfo().nativeLibraryDir);
+        File ffmpeg = new File(binDir, "libffmpeg.so");
+        if (!ffmpeg.isFile()) {
+            return false;
+        }
+        File ffmpegDir = new File(new File(new File(app.getNoBackupFilesDir(), "youtubedl-android"), "packages"), "ffmpeg");
+
+        List<String> command = new ArrayList<>();
+        command.add(ffmpeg.getAbsolutePath());
+        command.add("-y");
+        command.add("-hide_banner");
+        command.add("-nostdin");
+        command.add("-i");
+        command.add(source.getAbsolutePath());
+        if (copyVideo) {
+            command.add("-c:v");
+            command.add("copy");
+        } else {
+            command.add("-c:v");
+            command.add("libx264");
+            command.add("-preset");
+            command.add("veryfast");
+            command.add("-crf");
+            command.add("23");
+            command.add("-pix_fmt");
+            command.add("yuv420p");
+            command.add("-profile:v");
+            command.add("high");
+        }
+        if (copyAudio) {
+            command.add("-c:a");
+            command.add("copy");
+        } else {
+            command.add("-c:a");
+            command.add("aac");
+            command.add("-b:a");
+            command.add("160k");
+        }
+        command.add("-movflags");
+        command.add("+faststart");
+        command.add("-progress");
+        command.add("pipe:1");
+        command.add("-nostats");
+        command.add(target.getAbsolutePath());
+
+        Process process = null;
+        try {
+            ProcessBuilder builder = new ProcessBuilder(command);
+            builder.redirectErrorStream(true);
+            builder.environment().put("LD_LIBRARY_PATH", new File(ffmpegDir, "usr/lib").getAbsolutePath());
+            builder.environment().put("PATH",
+                    System.getenv("PATH") + ":" + binDir.getAbsolutePath());
+            builder.environment().put("TMPDIR", app.getCacheDir().getAbsolutePath());
+            process = builder.start();
+
+            final Process running = process;
+            Thread watchdog = new Thread(() -> {
+                try {
+                    Thread.sleep(20L * 60L * 1000L);
+                    running.destroy();
+                } catch (InterruptedException ignored) {
+                }
+            });
+            watchdog.setDaemon(true);
+            watchdog.start();
+
+            long durationMs = durationMillis(source);
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (durationMs <= 0 || !line.startsWith("out_time_us=")) continue;
+                    String value = line.substring("out_time_us=".length()).trim();
+                    try {
+                        long microseconds = Long.parseLong(value);
+                        if (microseconds > 0) {
+                            float percent = Math.min(99f, (microseconds / 1000f) * 100f / durationMs);
+                            listener.onProgress(percent, -1L);
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+            int exitCode = process.waitFor();
+            watchdog.interrupt();
+            return exitCode == 0;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (process != null) {
+                process.destroy();
+            }
+        }
+    }
+
+    private static long durationMillis(File file) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(file.getAbsolutePath());
+            String value = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return value == null ? 0L : Long.parseLong(value);
+        } catch (Exception e) {
+            return 0L;
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static String stripExtension(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
     }
 
     private Published publish(File source, String fileName, Uri saveTree) throws IOException {

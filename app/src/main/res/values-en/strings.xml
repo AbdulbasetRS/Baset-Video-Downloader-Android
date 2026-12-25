@@ -13,6 +13,7 @@
     <string name="stage_downloading">Downloading</string>
     <string name="stage_processing">Processing and converting…</string>
     <string name="stage_saving">Saving to Downloads…</string>
+    <string name="stage_converting">Converting to a playable format…</string>
     <string name="percent_format">%1$d%%</string>
     <string name="eta_format">%1$s left</string>
     <string name="status_done">Saved: %1$s</string>
@@ -33,6 +34,9 @@
     <string name="cookies_bad">That file is not valid — it must be in Netscape format (cookies.txt)</string>
     <string name="cookies_pick_title">Choose a cookies.txt file</string>
     <string name="cookies_imported">Cookies imported</string>
+    <string name="cookies_line_none">Cookies file: not loaded</string>
+    <string name="cookies_line_loaded">Cookies file: %1$s</string>
+    <string name="cookies_settings_hint">Cookies moved to Settings</string>
 
     <string name="history_title">Recent downloads</string>
     <string name="history_empty">No downloads yet</string>
