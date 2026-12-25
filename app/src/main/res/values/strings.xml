@@ -37,7 +37,7 @@
     <string name="history_title">آخر التحميلات</string>
     <string name="history_empty">مفيش تحميلات لسه</string>
     <string name="clear_history">مسح السجل</string>
-    <string name="save_note">الملفات بتتحفظ في مجلد Download/Baset Video Downloader</string>
+    <string name="save_note">الفيديو بيتحفظ في Movies/Baset Video Downloader والصوت في Music/Baset Video Downloader</string>
 
     <string name="engine_update">تحديث المحرك</string>
     <string name="engine_label">yt-dlp %1$s</string>
@@ -57,7 +57,8 @@
     <string name="settings_title">الإعدادات</string>
     <string name="settings_open">الإعدادات</string>
     <string name="settings_folder_title">مكان الحفظ</string>
-    <string name="settings_folder_default">Download/Baset Video Downloader</string>
+    <string name="settings_folder_default">فيديو: Movies/Baset Video Downloader
+صوت: Music/Baset Video Downloader</string>
     <string name="settings_folder_note">لو المجلد ده مش من مجلدات النظام، جوجل فوتو ممكن ميشوفش الملفات إلا لما النظام يعمل فحص.</string>
     <string name="settings_folder_choose">اختار مجلد</string>
     <string name="settings_folder_reset">رجّع للتنزيلات</string>
@@ -114,4 +115,7 @@
     <string name="engine_placeholder">—</string>
     <string name="about_intro">تطبيق خفيف لتحميل الفيديوهات من يوتيوب وإنستجرام وفيسبوك وتيك توك وX على تليفونك. تلصق اللينك وتختار الجودة أو الصوت بس، والملف بيتحفظ في مجلد التنزيلات ويظهر في الجاليري على طول.\n\nبنيت التطبيق ده عشان يبقى نسخة موبايل مفتوحة المصدر من البرنامج اللي عملته للويندوز، وعشان يفضل شغال مع أي تغيير في المواقع عن طريق تحديث المحرك من جوه التطبيق.</string>
     <string name="err_save_failed">فشل الحفظ: %1$s</string>
+    <string name="route_media_store">MediaStore row verified (%1$s)</string>
+    <string name="route_custom_folder">المجلد المختار</string>
+    <string name="route_file_scan">ملف مباشر + فحص الوسائط (Download/Baset Video Downloader)</string>
 </resources>

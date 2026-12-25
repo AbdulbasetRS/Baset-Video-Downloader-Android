@@ -34,12 +34,22 @@ public class Downloader {
 
         void onProgress(float percent, long etaSeconds);
 
-        void onFinished(String fileName, Uri uri, String quality, long sizeBytes);
+        void onFinished(String fileName, Uri uri, String quality, long sizeBytes, String saveRoute);
 
         void onFailed(String message, String fullLog);
     }
 
     public static final String SUBFOLDER = "Baset Video Downloader";
+
+    public static final class Published {
+        public final Uri uri;
+        public final String route;
+
+        Published(Uri uri, String route) {
+            this.uri = uri;
+            this.route = route;
+        }
+    }
 
     private final Context app;
     private final Listener listener;
@@ -73,6 +83,7 @@ public class Downloader {
     /** Blocking. Call from a worker thread. */
     public void download(String url, int qualityIndex, File cookiesFile, Uri saveTree) {
         File workDir = null;
+        boolean saveVerified = false;
         String fullLog = "";
         try {
             listener.onStage("prep");
@@ -82,6 +93,7 @@ public class Downloader {
             // a fresh folder per run: a leftover file from an earlier download of the same
             // video can otherwise be picked up as this run's output, or block the merge
             File workRoot = new File(app.getExternalFilesDir(null), "work");
+            sweepOldRuns(workRoot);
             workDir = new File(workRoot, "run-" + System.currentTimeMillis());
             if (!workDir.mkdirs() && !workDir.exists()) {
                 throw new IOException(app.getString(R.string.err_temp_dir));
@@ -138,17 +150,20 @@ public class Downloader {
             // instead of reporting the (successful) yt-dlp log as if the download had failed.
             try {
                 listener.onStage("saving");
-                Uri uri = publish(produced, fileName, saveTree);
-                listener.onFinished(fileName, uri, qualityLabel(qualityIndex), size);
+                Published published = publish(produced, fileName, saveTree);
+                saveVerified = true;
+                listener.onFinished(fileName, published.uri, qualityLabel(qualityIndex), size, published.route);
             } catch (Exception saveError) {
+                // the work folder is deliberately kept: it still holds the only copy of the file
                 listener.onFailed(app.getString(R.string.err_save_failed, describe(saveError)),
-                        fullLog + "\n\n--- save step failed ---\n" + stackTrace(saveError));
+                        fullLog + "\n\n--- save step failed ---\n" + stackTrace(saveError)
+                                + "\n\n--- file kept for inspection ---\n" + workDir.getAbsolutePath());
             }
         } catch (Exception e) {
             listener.onFailed(describe(e),
                     fullLog.isEmpty() ? stackTrace(e) : fullLog + "\n\n--- app error ---\n" + stackTrace(e));
         } finally {
-            if (workDir != null) {
+            if (workDir != null && saveVerified) {
                 deleteChildren(workDir);
                 File parent = workDir.getParentFile();
                 //noinspection ResultOfMethodCallIgnored
@@ -210,16 +225,26 @@ public class Downloader {
         return last;
     }
 
-    private Uri publish(File source, String fileName, Uri saveTree) throws IOException {
+    private Published publish(File source, String fileName, Uri saveTree) throws IOException {
         String mime = mimeFor(fileName);
         if (saveTree != null) {
-            return publishToTree(source, fileName, mime, saveTree);
+            Uri document = publishToTree(source, fileName, mime, saveTree);
+            return new Published(document, app.getString(R.string.route_custom_folder));
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
             values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-            String relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + SUBFOLDER;
+            // Video and Audio rows belong under Movies and Music; a Video row pointing into
+            // Download/ is not something every OEM MediaProvider keeps.
+            String relativePath;
+            if (mime.startsWith("video/")) {
+                relativePath = Environment.DIRECTORY_MOVIES + "/" + SUBFOLDER;
+            } else if (mime.startsWith("audio/")) {
+                relativePath = Environment.DIRECTORY_MUSIC + "/" + SUBFOLDER;
+            } else {
+                relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + SUBFOLDER;
+            }
             values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
             // Insert into the collection that matches the media type. A row in the Downloads
@@ -255,7 +280,17 @@ public class Downloader {
                 ContentValues done = new ContentValues();
                 done.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 app.getContentResolver().update(target, done, null, null);
-                return target;
+
+                // read the row back and confirm the file really is where the row says it is
+                if (rowIsUsable(target, source.length())) {
+                    return new Published(target, app.getString(R.string.route_media_store, relativePath));
+                }
+                // the provider accepted the row but not the file: drop the row, write plainly
+                try {
+                    app.getContentResolver().delete(target, null, null);
+                } catch (Exception ignored) {
+                }
+                return publishLegacy(source, fileName, mime);
             } catch (IOException e) {
                 // do not leave a half-written row behind in the Downloads collection
                 try {
@@ -266,6 +301,11 @@ public class Downloader {
             }
         }
 
+        return publishLegacy(source, fileName, mime);
+    }
+
+    /** Plain file write into the public Download folder, then ask the scanner to index it. */
+    private Published publishLegacy(File source, String fileName, String mime) throws IOException {
         File dir = new File(Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_DOWNLOADS), SUBFOLDER);
         if (!dir.exists() && !dir.mkdirs() && !dir.exists()) {
@@ -281,7 +321,42 @@ public class Downloader {
         }
         android.media.MediaScannerConnection.scanFile(app,
                 new String[]{dest.getAbsolutePath()}, new String[]{mime}, null);
-        return Uri.fromFile(dest);
+        if (!dest.exists() || dest.length() != source.length()) {
+            throw new IOException(app.getString(R.string.err_media_write));
+        }
+        return new Published(Uri.fromFile(dest), app.getString(R.string.route_file_scan));
+    }
+
+    /** True when the row resolves to a file of the expected size. */
+    private boolean rowIsUsable(Uri row, long expectedSize) {
+        try (android.database.Cursor cursor = app.getContentResolver().query(row,
+                new String[]{MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE,
+                        MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) return false;
+            String path = cursor.getString(0);
+            long size = cursor.getLong(1);
+            if (path == null || path.isEmpty()) return false;
+            File file = new File(path);
+            if (!file.exists()) return false;
+            if (expectedSize > 0 && file.length() != expectedSize) return false;
+            return size <= 0 || size == file.length();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Removes run folders left behind by earlier attempts, so they cannot pile up. */
+    private static void sweepOldRuns(File workRoot) {
+        File[] runs = workRoot == null ? null : workRoot.listFiles();
+        if (runs == null) return;
+        long cutoff = System.currentTimeMillis() - 24L * 3600L * 1000L;
+        for (File run : runs) {
+            if (run.isDirectory() && run.lastModified() < cutoff) {
+                deleteChildren(run);
+                //noinspection ResultOfMethodCallIgnored
+                run.delete();
+            }
+        }
     }
 
     /**

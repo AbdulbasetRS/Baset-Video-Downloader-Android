@@ -152,7 +152,7 @@ public class ScreenshotTest {
         url.setText("https://www.instagram.com/p/DhDdbM6Rbt3/");
         activity.onStage("saving");
         activity.onFinished("DhDdbM6Rbt3.mp4", android.net.Uri.parse("content://media/external/video/media/42"),
-                "MP4 أفضل جودة", 5_703_424L);
+                "MP4 أفضل جودة", 5_703_424L, "MediaStore row verified (Movies/Baset Video Downloader)");
         capture(activity, "shot_7_done.png");
     }
 

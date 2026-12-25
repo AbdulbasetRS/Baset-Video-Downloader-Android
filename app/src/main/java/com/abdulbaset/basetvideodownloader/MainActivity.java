@@ -366,7 +366,8 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     }
 
     @Override
-    public void onFinished(final String fileName, final Uri uri, final String quality, final long sizeBytes) {
+    public void onFinished(final String fileName, final Uri uri, final String quality,
+                           final long sizeBytes, final String saveRoute) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             busy = false;
@@ -377,7 +378,8 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             etaText.setText("");
             stageText.setText(R.string.status_done_short);
             doneText.setVisibility(View.VISIBLE);
-            doneText.setText(fileName);
+            doneText.setText(saveRoute == null || saveRoute.isEmpty()
+                    ? fileName : fileName + "\n" + saveRoute);
             HistoryStore.add(MainActivity.this,
                     new HistoryStore.Item(fileName, uri.toString(), quality, sizeBytes, System.currentTimeMillis()));
             urlInput.setText("");
