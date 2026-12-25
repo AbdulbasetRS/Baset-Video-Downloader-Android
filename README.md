@@ -71,7 +71,8 @@ An Android app that downloads video or audio from a link: YouTube, Instagram, Fa
 - Package `com.abdulbaset.basetvideodownloader`, Android 7.0+ (minSdk 24), arm64-v8a
 - Engine: [youtubedl-android](https://github.com/yausername/youtubedl-android) 0.18.1 (yt-dlp + ffmpeg + quickjs, bundled in the APK)
 - The app updates yt-dlp itself on first launch and from settings, so a stale extractor can be fixed without shipping a new APK
-- Optional `cookies.txt` import for sites that demand a login
+- Output is always H.264 + AAC in an mp4: when a site only offers something else (Instagram serves VP9), the file is converted with the bundled ffmpeg so it plays in any gallery or chat app
+- Optional `cookies.txt` import (in Settings) for sites that demand a login
 - Arabic and English UI with per-app locales, RTL, Material 3 with light, dark and system themes
 - Videos save to `Movies/Baset Video Downloader`, audio to `Music/Baset Video Downloader`, or to any folder you pick in settings
 - About screen with the developer, the repository, the licence, an update check and links
@@ -102,10 +103,11 @@ The release keystore is not in this repo and never should be. Reuse the same key
 
 ```
 app/src/main/java/com/abdulbaset/basetvideodownloader/
-  MainActivity.java   UI, menu, cookies import, history, paging, delete, engine update
-  Downloader.java     yt-dlp request, format selection, save + verification, fallback
+  MainActivity.java   UI, menu, history, paging, delete, engine update
+  Downloader.java     yt-dlp request, format selection, H.264/AAC conversion, save + verification
   OutputFinder.java   finds the file a single run produced
   HistoryStore.java   last 50 downloads in SharedPreferences
+  CookieStore.java    the imported cookies.txt, shown and managed in Settings
   SettingsActivity.java / AboutActivity.java / SaveLocation.java / AppPrefs.java / BvdApp.java
 app/src/main/res/     Arabic + English strings, Material 3 theme (light + night), layouts, icons
 app/src/test/java/.../ScreenshotTest.java, OutputFinderTest.java
