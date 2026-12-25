@@ -113,4 +113,39 @@ public class ScreenshotTest {
         MainActivity activity = launch();
         capture(activity, "shot_4_history_dark.png");
     }
+
+    @Test
+    public void settings_screen() throws Exception {
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        app.getSharedPreferences("bvd_prefs", Context.MODE_PRIVATE).edit()
+                .putBoolean("engine_first_update", true).apply();
+        ActivityController<SettingsActivity> controller = Robolectric.buildActivity(SettingsActivity.class).setup();
+        capture(controller.get(), "shot_5_settings.png");
+    }
+
+    @Test
+    public void history_paged() throws Exception {
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        HistoryStore.clear(app);
+        long now = System.currentTimeMillis();
+        String[] qualities = {"MP4 1080p", "MP3", "MP4 أفضل جودة"};
+        for (int i = 1; i <= 23; i++) {
+            HistoryStore.add(app, new HistoryStore.Item(
+                    "video_" + i + ".mp4", "content://media/external/downloads/" + i,
+                    qualities[i % 3], (i * 7L) * 1024 * 1024, now - i * 3600_000L));
+        }
+        MainActivity activity = launch();
+        capture(activity, "shot_6_history_paged.png");
+    }
+
+    @Test
+    public void download_finished() throws Exception {
+        MainActivity activity = launch();
+        com.google.android.material.textfield.TextInputEditText url = activity.findViewById(R.id.urlInput);
+        url.setText("https://www.instagram.com/p/DhDdbM6Rbt3/");
+        activity.onStage("saving");
+        activity.onFinished("DhDdbM6Rbt3.mp4", android.net.Uri.parse("content://media/external/video/media/42"),
+                "MP4 أفضل جودة", 5_703_424L);
+        capture(activity, "shot_7_done.png");
+    }
 }

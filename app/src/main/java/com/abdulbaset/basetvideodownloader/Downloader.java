@@ -71,7 +71,7 @@ public class Downloader {
     }
 
     /** Blocking. Call from a worker thread. */
-    public void download(String url, int qualityIndex, File cookiesFile) {
+    public void download(String url, int qualityIndex, File cookiesFile, Uri saveTree) {
         File workDir = null;
         String fullLog = "";
         try {
@@ -133,7 +133,7 @@ public class Downloader {
             long size = produced.length();
 
             listener.onStage("saving");
-            Uri uri = publish(produced, fileName);
+            Uri uri = publish(produced, fileName, saveTree);
             listener.onFinished(fileName, uri, qualityLabel(qualityIndex), size);
         } catch (Exception e) {
             listener.onFailed(describe(e), fullLog.isEmpty() ? stackTrace(e) : fullLog);
@@ -190,8 +190,11 @@ public class Downloader {
         return last;
     }
 
-    private Uri publish(File source, String fileName) throws IOException {
+    private Uri publish(File source, String fileName, Uri saveTree) throws IOException {
         String mime = mimeFor(fileName);
+        if (saveTree != null) {
+            return publishToTree(source, fileName, mime, saveTree);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
@@ -199,7 +202,20 @@ public class Downloader {
             values.put(MediaStore.MediaColumns.RELATIVE_PATH,
                     Environment.DIRECTORY_DOWNLOADS + "/" + SUBFOLDER);
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            Uri target = app.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            // Insert into the collection that matches the media type. A row in the Downloads
+            // collection has no media type, so gallery apps never index it as a video or a
+            // track: they only see the file when the system scanner happens to add its own row
+            // for the same path, and MediaProvider then reconciles the two rows and the entry
+            // drops out of the gallery again. Video/Audio rows are stable.
+            Uri collection;
+            if (mime.startsWith("video/")) {
+                collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            } else if (mime.startsWith("audio/")) {
+                collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            } else {
+                collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            }
+            Uri target = app.getContentResolver().insert(collection, values);
             if (target == null) {
                 throw new IOException("مش قادر أضيف الملف للتنزيلات");
             }
@@ -237,7 +253,30 @@ public class Downloader {
              OutputStream out = new FileOutputStream(dest)) {
             copy(in, out);
         }
+        android.media.MediaScannerConnection.scanFile(app,
+                new String[]{dest.getAbsolutePath()}, new String[]{mime}, null);
         return Uri.fromFile(dest);
+    }
+
+    /** Writes the finished file into the folder the user picked with the system picker. */
+    private Uri publishToTree(File source, String fileName, String mime, Uri tree) throws IOException {
+        Uri document = SaveLocation.createDocument(app, tree, mime, fileName);
+        OutputStream out = app.getContentResolver().openOutputStream(document);
+        if (out == null) {
+            throw new IOException("مش قادر أكتب في المجلد المختار");
+        }
+        try (InputStream in = new FileInputStream(source)) {
+            copy(in, out);
+        } catch (IOException e) {
+            try {
+                android.provider.DocumentsContract.deleteDocument(app.getContentResolver(), document);
+            } catch (Exception ignored) {
+            }
+            throw e;
+        } finally {
+            out.close();
+        }
+        return document;
     }
 
     private static void copy(InputStream in, OutputStream out) throws IOException {

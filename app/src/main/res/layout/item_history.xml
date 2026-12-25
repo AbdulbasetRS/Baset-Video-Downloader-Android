@@ -49,5 +49,15 @@
                 android:layout_marginTop="2dp"
                 android:textAppearance="@style/Text.BVD.Caption" />
         </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/itemOpen"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/open_file"
+            android:padding="8dp"
+            android:src="@drawable/ic_open" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

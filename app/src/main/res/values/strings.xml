@@ -54,4 +54,22 @@
     <string name="err_open">مش قادر أفتح الملف</string>
     <string name="toast_saved">تم الحفظ في التنزيلات</string>
     <string name="item_meta">%1$s • %2$s</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_open">الإعدادات</string>
+    <string name="settings_folder_title">مكان الحفظ</string>
+    <string name="settings_folder_default">Download/Baset Video Downloader</string>
+    <string name="settings_folder_note">لو المجلد ده مش من مجلدات النظام، جوجل فوتو ممكن ميشوفش الملفات إلا لما النظام يعمل فحص.</string>
+    <string name="settings_folder_choose">اختار مجلد</string>
+    <string name="settings_folder_reset">رجّع للتنزيلات</string>
+    <string name="settings_folder_saved">تم اختيار المجلد</string>
+    <string name="settings_folder_reset_done">رجعنا لمجلد التنزيلات</string>
+    <string name="settings_folder_failed">مش قادر أفتح اختيار المجلدات</string>
+    <string name="settings_engine_title">المحرك (yt-dlp)</string>
+    <string name="settings_about_title">عن التطبيق</string>
+    <string name="settings_version">Baset Video Downloader 1.2.0</string>
+    <string name="open_file">افتح الملف</string>
+    <string name="page_prev">السابق</string>
+    <string name="page_next">التالي</string>
+    <string name="page_indicator">%1$d من %2$d</string>
+    <string name="status_done_short">تم الحفظ</string>
 </resources>

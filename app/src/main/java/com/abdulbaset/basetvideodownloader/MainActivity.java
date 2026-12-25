@@ -73,10 +73,17 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     private TextView cookiesStatus;
     private TextView emptyHistory;
     private LinearLayout historyContainer;
+    private LinearLayout pager;
+    private TextView pageIndicator;
+    private MaterialButton prevPageButton;
+    private MaterialButton nextPageButton;
     private MaterialToolbar toolbar;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final List<HistoryStore.Item> historyItems = new ArrayList<>();
+
+    private static final int PAGE_SIZE = 10;
+    private int page = 0;
 
     private volatile boolean busy = false;
     private int selectedQuality = 0;
@@ -111,6 +118,10 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         clearCookiesButton = findViewById(R.id.clearCookiesButton);
         emptyHistory = findViewById(R.id.emptyHistory);
         historyContainer = findViewById(R.id.historyContainer);
+        pager = findViewById(R.id.pager);
+        pageIndicator = findViewById(R.id.pageIndicator);
+        prevPageButton = findViewById(R.id.prevPageButton);
+        nextPageButton = findViewById(R.id.nextPageButton);
 
         qualityOptions = getResources().getStringArray(R.array.quality_options);
         qualityInput.setSimpleItems(qualityOptions);
@@ -121,6 +132,16 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         });
 
         downloadButton.setOnClickListener(v -> onDownloadClicked());
+        prevPageButton.setOnClickListener(v -> {
+            if (page > 0) {
+                page--;
+                refreshHistory();
+            }
+        });
+        nextPageButton.setOnClickListener(v -> {
+            page++;
+            refreshHistory();
+        });
         copyErrorButton.setOnClickListener(v -> copyErrorToClipboard());
         hideErrorButton.setOnClickListener(v -> errorCard.setVisibility(View.GONE));
         importCookiesButton.setOnClickListener(v -> pickCookiesFile());
@@ -182,6 +203,10 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         int id = item.getItemId();
+        if (id == R.id.action_settings) {
+            startActivity(new Intent(this, SettingsActivity.class));
+            return true;
+        }
         if (id == R.id.action_update_engine) {
             runEngineUpdate(false);
             return true;
@@ -299,9 +324,10 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         stageText.setText(R.string.stage_preparing);
 
         final File cookies = cookiesFile().exists() ? cookiesFile() : null;
+        final Uri saveTree = SaveLocation.treeUri(this);
         executor.execute(() -> {
             Downloader downloader = new Downloader(MainActivity.this, MainActivity.this);
-            downloader.download(url, quality, cookies);
+            downloader.download(url, quality, cookies, saveTree);
         });
     }
 
@@ -349,12 +375,13 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             progressBar.setProgressCompat(100, true);
             percentText.setText(getString(R.string.percent_format, 100));
             etaText.setText("");
-            stageText.setText(R.string.stage_idle);
+            stageText.setText(R.string.status_done_short);
             doneText.setVisibility(View.VISIBLE);
-            doneText.setText(getString(R.string.status_done, fileName));
+            doneText.setText(fileName);
             HistoryStore.add(MainActivity.this,
                     new HistoryStore.Item(fileName, uri.toString(), quality, sizeBytes, System.currentTimeMillis()));
             urlInput.setText("");
+            page = 0;
             refreshHistory();
             toast(getString(R.string.toast_saved));
         });
@@ -504,12 +531,21 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     private void refreshHistory() {
         historyItems.clear();
         historyItems.addAll(HistoryStore.load(this));
+
+        int pageCount = Math.max(1, (historyItems.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        if (page > pageCount - 1) page = pageCount - 1;
+        if (page < 0) page = 0;
+
         historyContainer.removeAllViews();
         emptyHistory.setVisibility(historyItems.isEmpty() ? View.VISIBLE : View.GONE);
 
+        int start = page * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, historyItems.size());
+
         LayoutInflater inflater = LayoutInflater.from(this);
         DateFormat format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
-        for (HistoryStore.Item item : historyItems) {
+        for (int index = start; index < end; index++) {
+            HistoryStore.Item item = historyItems.get(index);
             View row = inflater.inflate(R.layout.item_history, historyContainer, false);
             TextView name = row.findViewById(R.id.itemName);
             TextView meta = row.findViewById(R.id.itemMeta);
@@ -528,8 +564,17 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             }
             meta.setText(metaText.toString());
             row.setOnClickListener(v -> openItem(item));
+            android.widget.ImageButton open = row.findViewById(R.id.itemOpen);
+            if (open != null) {
+                open.setOnClickListener(v -> openItem(item));
+            }
             historyContainer.addView(row);
         }
+
+        pager.setVisibility(historyItems.size() > PAGE_SIZE ? View.VISIBLE : View.GONE);
+        pageIndicator.setText(getString(R.string.page_indicator, page + 1, pageCount));
+        prevPageButton.setEnabled(page > 0);
+        nextPageButton.setEnabled(page < pageCount - 1);
     }
 
     private void openItem(HistoryStore.Item item) {
