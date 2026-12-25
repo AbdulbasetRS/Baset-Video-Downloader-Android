@@ -1,5 +1,5 @@
-[![Downloads](https://img.shields.io/github/downloads/AbdulbasetRS/Baset-Video-Downloader-Android/total?label=total%20downloads)](https://github.com/AbdulbasetRS/Baset-Video-Downloader-Android/releases)
-[![Latest release downloads](https://img.shields.io/github/downloads/AbdulbasetRS/Baset-Video-Downloader-Android/latest/total?label=latest%20release%20downloads)](https://github.com/AbdulbasetRS/Baset-Video-Downloader-Android/releases/latest)
+[![Total downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FAbdulbasetRS%2FBaset-Video-Downloader-Android%2Fmain%2Fstats.json&query=%24.total_downloads&label=total%20downloads&suffix=%20downloads&color=blue)](https://github.com/AbdulbasetRS/Baset-Video-Downloader-Android/releases)
+[![Latest release downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2FAbdulbasetRS%2FBaset-Video-Downloader-Android%2Freleases%2Flatest&query=%24.assets%5B0%5D.download_count&label=latest%20release%20downloads&suffix=%20downloads&color=blue)](https://github.com/AbdulbasetRS/Baset-Video-Downloader-Android/releases/latest)
 [![Stars](https://img.shields.io/github/stars/AbdulbasetRS/Baset-Video-Downloader-Android)](https://github.com/AbdulbasetRS/Baset-Video-Downloader-Android/stargazers)
 [![Forks](https://img.shields.io/github/forks/AbdulbasetRS/Baset-Video-Downloader-Android)](https://github.com/AbdulbasetRS/Baset-Video-Downloader-Android/network/members)
 [![Licence](https://img.shields.io/github/license/AbdulbasetRS/Baset-Video-Downloader-Android)](LICENSE)
@@ -9,6 +9,15 @@
 
 | الشارة | معناها |
 | --- | --- |
+| total downloads | مجموع تحميلات كل الإصدارات، بيتحدث كل يوم من GitHub Action |
+| latest release downloads | تحميلات ملفات أحدث إصدار بس، بيتحدث مباشرة من GitHub |
+| stars / forks | عدد النجوم والنسخ المتفرعة من الريبو |
+| licence | الترخيص اللي المشروع بيستخدمه (MIT) |
+| release | رقم أحدث إصدار منشور |
+
+الشارات مباشرة ومش أرقام مكتوبة بإيد: النجوم والفوركس والترخيص والإصدار بيتقروا من GitHub لحظيًا، وإجمالي التحميلات بيتجمع كل يوم في `stats.json` عن طريق GitHub Action جوه الريبو.
+
+--- | --- |
 | total downloads | مجموع مرات تحميل كل ملفات الإصدارات |
 | latest release downloads | مرات تحميل ملفات أحدث إصدار بس |
 | stars / forks | عدد اللي عملوا نجمة للريبو وعدد النسخ المتفرعة منه |
