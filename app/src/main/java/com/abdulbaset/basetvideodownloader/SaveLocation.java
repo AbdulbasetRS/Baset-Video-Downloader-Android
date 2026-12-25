@@ -55,13 +55,13 @@ public final class SaveLocation {
             Uri document = DocumentsContract.createDocument(
                     context.getContentResolver(), parent, mime, fileName);
             if (document == null) {
-                throw new IOException("مش قادر أنشئ الملف في المجلد المختار");
+                throw new IOException(context.getString(R.string.err_tree_create));
             }
             return document;
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
-            throw new IOException("مش قادر أكتب في المجلد المختار", e);
+            throw new IOException(context.getString(R.string.err_tree_write), e);
         }
     }
 
@@ -81,7 +81,7 @@ public final class SaveLocation {
         if (last != null && last.contains(":")) {
             last = last.substring(last.indexOf(':') + 1);
         }
-        return last == null || last.isEmpty() ? "المجلد المختار" : last;
+        return last == null || last.isEmpty() ? context.getString(R.string.folder_fallback_name) : last;
     }
 
     static void takePermission(Context context, Uri treeUri) {

@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.yausername.youtubedl_android.YoutubeDL;
 
 import java.util.concurrent.ExecutorService;
@@ -27,6 +28,9 @@ public class SettingsActivity extends AppCompatActivity {
     private MaterialButton resetFolder;
     private TextView engineValue;
     private MaterialButton updateEngine;
+    private MaterialButtonToggleGroup languageGroup;
+    private MaterialButtonToggleGroup themeGroup;
+    private boolean binding = true;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
@@ -44,6 +48,8 @@ public class SettingsActivity extends AppCompatActivity {
         resetFolder = findViewById(R.id.resetFolderButton);
         engineValue = findViewById(R.id.engineValue);
         updateEngine = findViewById(R.id.updateEngineButton);
+        languageGroup = findViewById(R.id.languageGroup);
+        themeGroup = findViewById(R.id.themeGroup);
 
         chooseFolder.setOnClickListener(v -> pickFolder());
         resetFolder.setOnClickListener(v -> {
@@ -52,6 +58,33 @@ public class SettingsActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.settings_folder_reset, Toast.LENGTH_SHORT).show();
         });
         updateEngine.setOnClickListener(v -> runEngineUpdate());
+
+        findViewById(R.id.aboutRow).setOnClickListener(v ->
+                startActivity(new Intent(this, AboutActivity.class)));
+
+        languageGroup.check(AppPrefs.LANGUAGE_ENGLISH.equals(AppPrefs.language(this))
+                ? R.id.langEnglish : R.id.langArabic);
+        String theme = AppPrefs.theme(this);
+        if (AppPrefs.THEME_LIGHT.equals(theme)) {
+            themeGroup.check(R.id.themeLight);
+        } else if (AppPrefs.THEME_DARK.equals(theme)) {
+            themeGroup.check(R.id.themeDark);
+        } else {
+            themeGroup.check(R.id.themeSystem);
+        }
+        binding = false;
+
+        languageGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (binding || !isChecked) return;
+            AppPrefs.applyLanguage(this,
+                    checkedId == R.id.langEnglish ? AppPrefs.LANGUAGE_ENGLISH : AppPrefs.LANGUAGE_ARABIC);
+        });
+        themeGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (binding || !isChecked) return;
+            String chosen = checkedId == R.id.themeLight ? AppPrefs.THEME_LIGHT
+                    : checkedId == R.id.themeDark ? AppPrefs.THEME_DARK : AppPrefs.THEME_SYSTEM;
+            AppPrefs.applyTheme(this, chosen);
+        });
 
         updateFolderUi();
         updateEngineUi();
@@ -105,7 +138,7 @@ public class SettingsActivity extends AppCompatActivity {
             version = null;
         }
         engineValue.setText(version == null || version.trim().isEmpty()
-                ? getString(R.string.engine_unknown)
+                ? getString(R.string.engine_placeholder)
                 : getString(R.string.engine_label, version));
     }
 

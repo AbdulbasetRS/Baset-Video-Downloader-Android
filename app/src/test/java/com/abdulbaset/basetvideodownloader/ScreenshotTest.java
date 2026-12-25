@@ -27,8 +27,13 @@ import java.io.OutputStream;
 @Config(sdk = 34, qualifiers = "ar-rEG-w411dp-h891dp-xxhdpi")
 public class ScreenshotTest {
 
-    private static final int W = 1080;
-    private static final int H = 2340;
+    private static int width(Activity activity) {
+        return activity.getResources().getDisplayMetrics().widthPixels;
+    }
+
+    private static int height(Activity activity) {
+        return activity.getResources().getDisplayMetrics().heightPixels;
+    }
     private static final String OUT_DIR = "/workspace/bvd/shots";
 
     @Before
@@ -47,13 +52,15 @@ public class ScreenshotTest {
     private void capture(Activity activity, String name) throws Exception {
         // let label float, progress and card animations settle before drawing
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3));
+        final int w = width(activity);
+        final int h = height(activity);
         View decor = activity.getWindow().getDecorView();
-        decor.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
-        decor.layout(0, 0, W, H);
+        decor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, w, h);
         decor.getViewTreeObserver().dispatchOnGlobalLayout();
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
-        Bitmap bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         decor.draw(canvas);
         File out = new File(OUT_DIR, name);
@@ -147,5 +154,50 @@ public class ScreenshotTest {
         activity.onFinished("DhDdbM6Rbt3.mp4", android.net.Uri.parse("content://media/external/video/media/42"),
                 "MP4 أفضل جودة", 5_703_424L);
         capture(activity, "shot_7_done.png");
+    }
+
+    @Test
+    public void about_arabic() throws Exception {
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        app.getSharedPreferences("bvd_prefs", Context.MODE_PRIVATE).edit()
+                .putBoolean("engine_first_update", true).apply();
+        ActivityController<AboutActivity> controller = Robolectric.buildActivity(AboutActivity.class).setup();
+        capture(controller.get(), "shot_8_about_ar.png");
+    }
+
+    @Test
+    @Config(sdk = 34, qualifiers = "en-rUS-w411dp-h891dp-xxhdpi")
+    public void about_english() throws Exception {
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        app.getSharedPreferences("bvd_prefs", Context.MODE_PRIVATE).edit()
+                .putBoolean("engine_first_update", true).apply();
+        ActivityController<AboutActivity> controller = Robolectric.buildActivity(AboutActivity.class).setup();
+        capture(controller.get(), "shot_9_about_en.png");
+    }
+
+    @Test
+    public void about_update_check_result() throws Exception {
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        app.getSharedPreferences("bvd_prefs", Context.MODE_PRIVATE).edit()
+                .putBoolean("engine_first_update", true).apply();
+        ActivityController<AboutActivity> controller = Robolectric.buildActivity(AboutActivity.class).setup();
+        AboutActivity activity = controller.get();
+        android.widget.TextView result = activity.findViewById(R.id.updateResult);
+        result.setText(activity.getString(R.string.about_update_available, "v1.4.0"));
+        activity.findViewById(R.id.openReleaseButton).setVisibility(View.VISIBLE);
+        capture(activity, "shot_10_update_check.png");
+    }
+
+    @Test
+    public void about_links_scrolled() throws Exception {
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        app.getSharedPreferences("bvd_prefs", Context.MODE_PRIVATE).edit()
+                .putBoolean("engine_first_update", true).apply();
+        ActivityController<AboutActivity> controller = Robolectric.buildActivity(AboutActivity.class).setup();
+        AboutActivity activity = controller.get();
+        final androidx.core.widget.NestedScrollView scroll = activity.findViewById(R.id.aboutScroll);
+        scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        capture(activity, "shot_11_links.png");
     }
 }

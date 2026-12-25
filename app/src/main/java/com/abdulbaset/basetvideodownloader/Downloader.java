@@ -49,14 +49,14 @@ public class Downloader {
         this.listener = listener;
     }
 
-    public static String qualityLabel(int index) {
+    private String qualityLabel(int index) {
         switch (index) {
-            case 1: return "MP4 1080p";
-            case 2: return "MP4 720p";
-            case 3: return "MP4 480p";
-            case 4: return "MP4 360p";
-            case 5: return "MP3";
-            default: return "MP4 أفضل جودة";
+            case 1: return app.getString(R.string.quality_mp4_1080);
+            case 2: return app.getString(R.string.quality_mp4_720);
+            case 3: return app.getString(R.string.quality_mp4_480);
+            case 4: return app.getString(R.string.quality_mp4_360);
+            case 5: return app.getString(R.string.quality_mp3);
+            default: return app.getString(R.string.quality_mp4_best);
         }
     }
 
@@ -83,7 +83,7 @@ public class Downloader {
             if (workDir.exists()) {
                 deleteChildren(workDir);
             } else if (!workDir.mkdirs() && !workDir.exists()) {
-                throw new IOException("مش قادر أعمل مجلد مؤقت");
+                throw new IOException(app.getString(R.string.err_temp_dir));
             }
 
             YoutubeDLRequest request = new YoutubeDLRequest(url);
@@ -124,7 +124,7 @@ public class Downloader {
             listener.onStage("processing");
             File produced = newestFile(workDir);
             if (produced == null || produced.length() == 0L) {
-                listener.onFailed("مفيش ملف نزل", fullLog);
+                listener.onFailed(app.getString(R.string.err_no_file), fullLog);
                 return;
             }
 
@@ -217,12 +217,12 @@ public class Downloader {
             }
             Uri target = app.getContentResolver().insert(collection, values);
             if (target == null) {
-                throw new IOException("مش قادر أضيف الملف للتنزيلات");
+                throw new IOException(app.getString(R.string.err_media_insert));
             }
             try {
                 OutputStream out = app.getContentResolver().openOutputStream(target);
                 if (out == null) {
-                    throw new IOException("مش قادر أكتب في التنزيلات");
+                    throw new IOException(app.getString(R.string.err_media_write));
                 }
                 try (InputStream in = new FileInputStream(source)) {
                     copy(in, out);
@@ -246,7 +246,7 @@ public class Downloader {
         File dir = new File(Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_DOWNLOADS), SUBFOLDER);
         if (!dir.exists() && !dir.mkdirs() && !dir.exists()) {
-            throw new IOException("مش قادر أعمل مجلد التنزيلات");
+            throw new IOException(app.getString(R.string.err_downloads_dir));
         }
         File dest = new File(dir, fileName);
         try (InputStream in = new FileInputStream(source);
@@ -263,7 +263,7 @@ public class Downloader {
         Uri document = SaveLocation.createDocument(app, tree, mime, fileName);
         OutputStream out = app.getContentResolver().openOutputStream(document);
         if (out == null) {
-            throw new IOException("مش قادر أكتب في المجلد المختار");
+            throw new IOException(app.getString(R.string.err_tree_write));
         }
         try (InputStream in = new FileInputStream(source)) {
             copy(in, out);

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="quality_options">
+        <item>MP4 · Best quality</item>
+        <item>MP4 · 1080p</item>
+        <item>MP4 · 720p</item>
+        <item>MP4 · 480p</item>
+        <item>MP4 · 360p</item>
+        <item>MP3 · Audio only</item>
+    </string-array>
+</resources>

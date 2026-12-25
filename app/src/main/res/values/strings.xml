@@ -3,7 +3,7 @@
     <string name="app_name">Baset Video Downloader</string>
 
     <string name="card_download_title">تحميل فيديو</string>
-    <string name="card_download_subtitle">الصق لينك من يوتيوب أو فيسبوك أو إنستجرام أو تويتر</string>
+    <string name="card_download_subtitle">الصق لينك من يوتيوب أو إنستجرام أو فيسبوك أو تيك توك أو X</string>
     <string name="link_hint">لينك الفيديو</string>
     <string name="quality_hint">الجودة</string>
     <string name="download">تحميل</string>
@@ -72,4 +72,45 @@
     <string name="page_next">التالي</string>
     <string name="page_indicator">%1$d من %2$d</string>
     <string name="status_done_short">تم الحفظ</string>
+    <string name="quality_mp4_best">MP4 · أفضل جودة</string>
+    <string name="quality_mp4_1080">MP4 · 1080p</string>
+    <string name="quality_mp4_720">MP4 · 720p</string>
+    <string name="quality_mp4_480">MP4 · 480p</string>
+    <string name="quality_mp4_360">MP4 · 360p</string>
+    <string name="quality_mp3">MP3 · صوت فقط</string>
+
+    <string name="err_temp_dir">مش قادر أعمل مجلد مؤقت</string>
+    <string name="err_no_file">مفيش ملف نزل</string>
+    <string name="err_media_insert">مش قادر أضيف الملف للتنزيلات</string>
+    <string name="err_media_write">مش قادر أكتب في التنزيلات</string>
+    <string name="err_downloads_dir">مش قادر أعمل مجلد التنزيلات</string>
+    <string name="err_tree_write">مش قادر أكتب في المجلد المختار</string>
+    <string name="err_tree_create">مش قادر أنشئ الملف في المجلد المختار</string>
+    <string name="folder_fallback_name">المجلد المختار</string>
+
+    <string name="settings_language_title">اللغة</string>
+    <string name="settings_theme_title">المظهر</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+    <string name="theme_system">حسب النظام</string>
+    <string name="settings_about_open">افتح صفحة عن التطبيق</string>
+
+    <string name="about_title">عن التطبيق</string>
+    <string name="about_developer">المطور</string>
+    <string name="about_version">الإصدار &#x202A;%1$s (build %2$d)&#x202C;</string>
+    <string name="about_repository">المستودع</string>
+    <string name="about_license">الترخيص</string>
+    <string name="about_license_none">لم يُحدد ترخيص</string>
+    <string name="about_check_updates">التحقق من التحديثات</string>
+    <string name="about_checking">جاري التحقق…</string>
+    <string name="about_up_to_date">أنت على أحدث إصدار (%1$s)</string>
+    <string name="about_update_available">فيه إصدار أحدث: %1$s</string>
+    <string name="about_open_release">افتح صفحة الإصدار</string>
+    <string name="about_check_failed">تعذّر التحقق: %1$s</string>
+    <string name="about_follow">تابعني</string>
+    <string name="about_support">ادعمني</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_english">English</string>
+    <string name="engine_placeholder">—</string>
+    <string name="about_intro">تطبيق خفيف لتحميل الفيديوهات من يوتيوب وإنستجرام وفيسبوك وتيك توك وX على تليفونك. تلصق اللينك وتختار الجودة أو الصوت بس، والملف بيتحفظ في مجلد التنزيلات ويظهر في الجاليري على طول.\n\nبنيت التطبيق ده عشان يبقى نسخة موبايل مفتوحة المصدر من البرنامج اللي عملته للويندوز، وعشان يفضل شغال مع أي تغيير في المواقع عن طريق تحديث المحرك من جوه التطبيق.</string>
 </resources>

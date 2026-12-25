@@ -1,6 +1,6 @@
 # Baset Video Downloader - Android
 
-Android app that downloads video or audio from a link: YouTube, Instagram, Facebook, X/Twitter.
+Android app that downloads video or audio from a link: YouTube, Instagram, Facebook, TikTok, X/Twitter.
 Paste a link, pick MP4 (best / 1080p / 720p / 480p / 360p) or MP3, the file lands in
 `Download/Baset Video Downloader/` and shows up in the app history.
 
@@ -10,7 +10,8 @@ Paste a link, pick MP4 (best / 1080p / 720p / 480p / 360p) or MP3, the file land
 - The app updates yt-dlp itself on first launch and from the overflow menu, so a stale
   extractor can be fixed without shipping a new APK
 - Optional `cookies.txt` import for sites that demand a login
-- Arabic UI, RTL, Material 3 with light and dark themes
+- Arabic and English UI with per-app locales, RTL, Material 3 with light, dark and system themes
+- About screen with the developer, the repository, the licence, an update check and links
 
 ## Download
 

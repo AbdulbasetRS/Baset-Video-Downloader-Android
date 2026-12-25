@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Baset Video Downloader</string>
+
+    <string name="card_download_title">Download a video</string>
+    <string name="card_download_subtitle">Paste a link from YouTube, Instagram, Facebook, TikTok or X</string>
+    <string name="link_hint">Video link</string>
+    <string name="quality_hint">Quality</string>
+    <string name="download">Download</string>
+
+    <string name="stage_idle">Ready</string>
+    <string name="stage_preparing">Preparing the engine…</string>
+    <string name="stage_downloading">Downloading</string>
+    <string name="stage_processing">Processing and converting…</string>
+    <string name="stage_saving">Saving to Downloads…</string>
+    <string name="percent_format">%1$d%%</string>
+    <string name="eta_format">%1$s left</string>
+    <string name="status_done">Saved: %1$s</string>
+    <string name="status_failed">Download failed</string>
+
+    <string name="error_title">Details</string>
+    <string name="error_hide">Hide</string>
+    <string name="error_copy">Copy</string>
+    <string name="error_copied">Details copied</string>
+
+    <string name="cookies_title">Cookies (optional)</string>
+    <string name="cookies_subtitle">If a site asks you to sign in (Instagram or YouTube), import a cookies.txt file from your browser.</string>
+    <string name="cookies_none">No cookies file imported</string>
+    <string name="cookies_set">Imported: %1$s</string>
+    <string name="cookies_import">Import cookies file</string>
+    <string name="cookies_clear">Clear</string>
+    <string name="cookies_cleared">Cookies cleared</string>
+    <string name="cookies_bad">That file is not valid — it must be in Netscape format (cookies.txt)</string>
+    <string name="cookies_pick_title">Choose a cookies.txt file</string>
+    <string name="cookies_imported">Cookies imported</string>
+
+    <string name="history_title">Recent downloads</string>
+    <string name="history_empty">No downloads yet</string>
+    <string name="clear_history">Clear history</string>
+    <string name="save_note">Files are saved in the Download/Baset Video Downloader folder</string>
+
+    <string name="engine_update">Update engine</string>
+    <string name="engine_label">yt-dlp %1$s</string>
+    <string name="engine_unknown">Engine version unknown</string>
+    <string name="engine_updating">Updating the engine…</string>
+    <string name="engine_updated">Engine updated to %1$s</string>
+    <string name="engine_uptodate">Engine is up to date (%1$s)</string>
+    <string name="engine_update_failed">Engine update failed: %1$s</string>
+    <string name="engine_first_run">Updating the engine for the first time…</string>
+
+    <string name="err_bad_url">Paste a valid link that starts with http</string>
+    <string name="err_busy">A download is already running, wait for it to finish</string>
+    <string name="err_permission">The app needs storage permission to save the file</string>
+    <string name="err_open">Cannot open that file</string>
+    <string name="toast_saved">Saved to Downloads</string>
+    <string name="item_meta">%1$s • %2$s</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_open">Settings</string>
+    <string name="settings_folder_title">Save location</string>
+    <string name="settings_folder_default">Download/Baset Video Downloader</string>
+    <string name="settings_folder_note">If this folder is outside the system media folders, Google Photos may not show the files until the system scans them.</string>
+    <string name="settings_folder_choose">Choose folder</string>
+    <string name="settings_folder_reset">Back to Downloads</string>
+    <string name="settings_folder_saved">Folder selected</string>
+    <string name="settings_folder_reset_done">Back to the Downloads folder</string>
+    <string name="settings_folder_failed">Cannot open the folder picker</string>
+    <string name="settings_engine_title">Engine (yt-dlp)</string>
+    <string name="settings_about_title">About</string>
+    <string name="settings_version">Baset Video Downloader 1.3.0</string>
+    <string name="open_file">Open file</string>
+    <string name="page_prev">Previous</string>
+    <string name="page_next">Next</string>
+    <string name="page_indicator">%1$d of %2$d</string>
+    <string name="status_done_short">Saved</string>
+
+    <string name="quality_mp4_best">MP4 · Best quality</string>
+    <string name="quality_mp4_1080">MP4 · 1080p</string>
+    <string name="quality_mp4_720">MP4 · 720p</string>
+    <string name="quality_mp4_480">MP4 · 480p</string>
+    <string name="quality_mp4_360">MP4 · 360p</string>
+    <string name="quality_mp3">MP3 · Audio only</string>
+
+    <string name="err_temp_dir">Cannot create a temporary folder</string>
+    <string name="err_no_file">No file was downloaded</string>
+    <string name="err_media_insert">Cannot add the file to Downloads</string>
+    <string name="err_media_write">Cannot write to Downloads</string>
+    <string name="err_downloads_dir">Cannot create the Downloads folder</string>
+    <string name="err_tree_write">Cannot write to the chosen folder</string>
+    <string name="err_tree_create">Cannot create the file in the chosen folder</string>
+    <string name="folder_fallback_name">Chosen folder</string>
+
+    <string name="settings_language_title">Language</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">System</string>
+    <string name="settings_about_open">Open the About screen</string>
+
+    <string name="about_title">About</string>
+    <string name="about_developer">Developer</string>
+    <string name="about_version">Version %1$s (build %2$d)</string>
+    <string name="about_repository">Repository</string>
+    <string name="about_license">Licence</string>
+    <string name="about_license_none">No licence specified</string>
+    <string name="about_check_updates">Check for updates</string>
+    <string name="about_checking">Checking…</string>
+    <string name="about_up_to_date">You are on the latest version (%1$s)</string>
+    <string name="about_update_available">A newer version is available: %1$s</string>
+    <string name="about_open_release">Open the release page</string>
+    <string name="about_check_failed">Could not check: %1$s</string>
+    <string name="about_follow">Follow</string>
+    <string name="about_support">Support</string>
+    <string name="lang_arabic">Arabic</string>
+    <string name="lang_english">English</string>
+    <string name="engine_placeholder">—</string>
+    <string name="about_intro">A lightweight app for downloading videos from YouTube, Instagram, Facebook, TikTok and X straight to your phone. Paste a link, pick a quality or audio only, and the file lands in your Downloads folder and shows up in your gallery right away.\n\nI built it as an open-source mobile companion to the desktop app, with the downloader engine updating itself inside the app so it keeps working as the sites change.</string>
+</resources>
