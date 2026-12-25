@@ -101,7 +101,6 @@
     <string name="about_version">الإصدار &#x202A;%1$s (build %2$d)&#x202C;</string>
     <string name="about_repository">المستودع</string>
     <string name="about_license">الترخيص</string>
-    <string name="about_license_none">لم يُحدد ترخيص</string>
     <string name="about_check_updates">التحقق من التحديثات</string>
     <string name="about_checking">جاري التحقق…</string>
     <string name="about_up_to_date">أنت على أحدث إصدار (%1$s)</string>
@@ -115,7 +114,16 @@
     <string name="engine_placeholder">—</string>
     <string name="about_intro">تطبيق خفيف لتحميل الفيديوهات من يوتيوب وإنستجرام وفيسبوك وتيك توك وX على تليفونك. تلصق اللينك وتختار الجودة أو الصوت بس، والملف بيتحفظ في مجلد التنزيلات ويظهر في الجاليري على طول.\n\nبنيت التطبيق ده عشان يبقى نسخة موبايل مفتوحة المصدر من البرنامج اللي عملته للويندوز، وعشان يفضل شغال مع أي تغيير في المواقع عن طريق تحديث المحرك من جوه التطبيق.</string>
     <string name="err_save_failed">فشل الحفظ: %1$s</string>
-    <string name="route_media_store">MediaStore row verified (%1$s)</string>
-    <string name="route_custom_folder">المجلد المختار</string>
+    <string name="delete_file">حذف الملف</string>
+    <string name="delete_title">حذف الملف؟</string>
+    <string name="delete_message">هيتحذف الملف من التخزين كمان، مش من السجل بس.</string>
+    <string name="delete_confirm">حذف</string>
+    <string name="delete_cancel">إلغاء</string>
+    <string name="delete_done">تم حذف الملف</string>
+    <string name="delete_failed">مقدرتش أحذف الملف: %1$s</string>
+    <string name="delete_missing">الملف مش موجود أصلاً، شيلت السجل بس</string>
+    <string name="route_media_store">تم التحقق من الوسائط (%1$s)</string>
+    <string name="route_custom_folder">المجلد اللي اخترته</string>
     <string name="route_file_scan">ملف مباشر + فحص الوسائط (Download/Baset Video Downloader)</string>
+    <string name="about_license_value">MIT</string>
 </resources>

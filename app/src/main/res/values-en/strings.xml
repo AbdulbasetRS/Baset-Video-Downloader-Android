@@ -67,7 +67,7 @@
     <string name="settings_folder_failed">Cannot open the folder picker</string>
     <string name="settings_engine_title">Engine (yt-dlp)</string>
     <string name="settings_about_title">About</string>
-    <string name="settings_version">Baset Video Downloader 1.5.0</string>
+    <string name="settings_version">Baset Video Downloader 1.6.0</string>
     <string name="open_file">Open file</string>
     <string name="page_prev">Previous</string>
     <string name="page_next">Next</string>
@@ -102,7 +102,6 @@
     <string name="about_version">Version %1$s (build %2$d)</string>
     <string name="about_repository">Repository</string>
     <string name="about_license">Licence</string>
-    <string name="about_license_none">No licence specified</string>
     <string name="about_check_updates">Check for updates</string>
     <string name="about_checking">Checking…</string>
     <string name="about_up_to_date">You are on the latest version (%1$s)</string>
@@ -116,7 +115,16 @@
     <string name="engine_placeholder">—</string>
     <string name="about_intro">A lightweight app for downloading videos from YouTube, Instagram, Facebook, TikTok and X straight to your phone. Paste a link, pick a quality or audio only, and the file lands in your Downloads folder and shows up in your gallery right away.\n\nI built it as an open-source mobile companion to the desktop app, with the downloader engine updating itself inside the app so it keeps working as the sites change.</string>
     <string name="err_save_failed">Save failed: %1$s</string>
-    <string name="route_media_store">MediaStore row verified (%1$s)</string>
+    <string name="delete_file">Delete file</string>
+    <string name="delete_title">Delete this file?</string>
+    <string name="delete_message">The file is deleted from storage too, not just from this list.</string>
+    <string name="delete_confirm">Delete</string>
+    <string name="delete_cancel">Cancel</string>
+    <string name="delete_done">File deleted</string>
+    <string name="delete_failed">Could not delete the file: %1$s</string>
+    <string name="delete_missing">The file was already gone, only the entry was removed</string>
+    <string name="route_media_store">Media verified (%1$s)</string>
     <string name="route_custom_folder">the chosen folder</string>
-    <string name="route_file_scan">direct file + media scan (Download/Baset Video Downloader)</string>
+    <string name="route_file_scan">Direct file + media scan (Download)</string>
+    <string name="about_license_value">MIT</string>
 </resources>

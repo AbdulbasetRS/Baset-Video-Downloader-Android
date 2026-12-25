@@ -108,18 +108,18 @@ public class AboutActivity extends AppCompatActivity {
     private String versionName() {
         try {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return info.versionName == null ? "1.3.0" : info.versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            return "1.3.0";
+            if (info.versionName != null && !info.versionName.trim().isEmpty()) return info.versionName;
+        } catch (PackageManager.NameNotFoundException ignored) {
         }
+        return BuildConfig.VERSION_NAME;
     }
 
     private long versionCode() {
         try {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
             return android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
-        } catch (PackageManager.NameNotFoundException e) {
-            return 4;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return BuildConfig.VERSION_CODE;
         }
     }
 

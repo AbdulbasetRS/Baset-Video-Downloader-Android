@@ -570,6 +570,10 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             if (open != null) {
                 open.setOnClickListener(v -> openItem(item));
             }
+            android.widget.ImageButton delete = row.findViewById(R.id.itemDelete);
+            if (delete != null) {
+                delete.setOnClickListener(v -> confirmDelete(item));
+            }
             historyContainer.addView(row);
         }
 
@@ -577,6 +581,101 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         pageIndicator.setText(getString(R.string.page_indicator, page + 1, pageCount));
         prevPageButton.setEnabled(page > 0);
         nextPageButton.setEnabled(page < pageCount - 1);
+    }
+
+    private void confirmDelete(final HistoryStore.Item item) {
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.delete_title)
+                .setMessage(R.string.delete_message)
+                .setNegativeButton(R.string.delete_cancel, null)
+                .setPositiveButton(R.string.delete_confirm, (dialog, which) -> deleteEntry(item))
+                .show();
+    }
+
+    /** Deletes the real file first; the history entry only goes when that worked or it was gone. */
+    private void deleteEntry(final HistoryStore.Item item) {
+        try {
+            DeleteResult result = deleteStoredFile(item);
+            if (result.deleted || result.alreadyGone) {
+                HistoryStore.remove(this, item);
+                refreshHistory();
+                toast(getString(result.deleted ? R.string.delete_done : R.string.delete_missing));
+            } else {
+                toast(getString(R.string.delete_failed, result.reason));
+            }
+        } catch (Exception e) {
+            String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            toast(getString(R.string.delete_failed, reason));
+        }
+    }
+
+    private static final class DeleteResult {
+        final boolean deleted;
+        final boolean alreadyGone;
+        final String reason;
+
+        DeleteResult(boolean deleted, boolean alreadyGone, String reason) {
+            this.deleted = deleted;
+            this.alreadyGone = alreadyGone;
+            this.reason = reason;
+        }
+    }
+
+    private DeleteResult deleteStoredFile(HistoryStore.Item item) {
+        String uriText = item.uri == null ? "" : item.uri;
+        if (uriText.startsWith("content://")) {
+            Uri uri = Uri.parse(uriText);
+            String authority = uri.getAuthority() == null ? "" : uri.getAuthority();
+            boolean document = authority.contains("documents");
+            try {
+                if (document) {
+                    boolean ok = android.provider.DocumentsContract.deleteDocument(getContentResolver(), uri);
+                    return ok ? new DeleteResult(true, false, null)
+                            : new DeleteResult(false, false, getString(R.string.delete_failed, "refused"));
+                }
+                int rows = getContentResolver().delete(uri, null, null);
+                if (rows > 0) {
+                    deleteSameNameRows(item.name);
+                    return new DeleteResult(true, false, null);
+                }
+                return new DeleteResult(false, true, null);
+            } catch (SecurityException e) {
+                return new DeleteResult(false, false,
+                        e.getMessage() == null ? "permission" : e.getMessage());
+            } catch (Exception e) {
+                return new DeleteResult(false, false,
+                        e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            }
+        }
+        String path = uriText.startsWith("file://") ? uriText.substring("file://".length()) : uriText;
+        File file = new File(path);
+        if (!file.exists()) {
+            return new DeleteResult(false, true, null);
+        }
+        boolean ok = file.delete();
+        return ok ? new DeleteResult(true, false, null)
+                : new DeleteResult(false, false, getString(R.string.delete_failed, file.getName()));
+    }
+
+    /** Clears trashed leftovers of the same name so a re-download starts from a clean slate. */
+    private void deleteSameNameRows(String displayName) {
+        try {
+            Uri collection = android.provider.MediaStore.Files.getContentUri(
+                    android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            String selection = android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=?";
+            try (Cursor cursor = getContentResolver().query(collection,
+                    new String[]{android.provider.MediaStore.MediaColumns._ID}, selection,
+                    new String[]{displayName}, null)) {
+                if (cursor == null) return;
+                java.util.List<Long> ids = new java.util.ArrayList<>();
+                while (cursor.moveToNext()) ids.add(cursor.getLong(0));
+                for (Long id : ids) {
+                    getContentResolver().delete(
+                            android.content.ContentUris.withAppendedId(collection, id), null, null);
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void openItem(HistoryStore.Item item) {

@@ -166,7 +166,7 @@
                             android:id="@+id/aboutLicense"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/about_license_none"
+                            android:text="@string/about_license_value"
                             android:textAppearance="@style/Text.BVD.Caption" />
                     </LinearLayout>
                 </LinearLayout>

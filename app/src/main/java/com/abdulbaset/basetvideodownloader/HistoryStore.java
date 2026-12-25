@@ -76,6 +76,19 @@ public final class HistoryStore {
         save(context, items);
     }
 
+    public static void remove(Context context, Item item) {
+        List<Item> items = load(context);
+        for (int i = 0; i < items.size(); i++) {
+            Item candidate = items.get(i);
+            if (candidate.time == item.time && candidate.name.equals(item.name)
+                    && candidate.uri.equals(item.uri)) {
+                items.remove(i);
+                break;
+            }
+        }
+        save(context, items);
+    }
+
     public static void clear(Context context) {
         save(context, new ArrayList<Item>());
     }
