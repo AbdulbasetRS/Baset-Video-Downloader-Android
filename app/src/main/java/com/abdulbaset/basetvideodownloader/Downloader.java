@@ -41,9 +41,10 @@ public class Downloader {
 
         void onProgress(float percent, long etaSeconds);
 
-        void onFinished(String fileName, Uri uri, String quality, long sizeBytes, String saveRoute);
+        void onFinished(String fileName, Uri uri, String quality, long sizeBytes, String saveRoute,
+                        String note);
 
-        void onFailed(String message, String fullLog);
+        void onFailed(String message, String fullLog, boolean instagramBlocked);
     }
 
     public static final String SUBFOLDER = "Baset Video Downloader";
@@ -141,6 +142,9 @@ public class Downloader {
                     request.addOption("-S", "vcodec:h264,acodec:aac");
                 }
                 request.addOption("--merge-output-format", "mp4");
+                // a second opinion on the codecs, from the tool that produced the file
+                request.addOption("--no-simulate");
+                request.addOption("--print", "after_move:BVDCODECS|%(vcodec)s|%(acodec)s");
             }
 
             listener.onStage("download");
@@ -156,7 +160,9 @@ public class Downloader {
             YoutubeDLResponse response = YoutubeDL.getInstance().execute(request, null, callback);
             fullLog = buildLog(response);
             if (response.getExitCode() != 0) {
-                listener.onFailed(lastErrorLine(response), fullLog);
+                boolean blocked = isInstagramBlocked(response.getErr());
+                listener.onFailed(blocked ? app.getString(R.string.err_instagram_blocked)
+                        : lastErrorLine(response), fullLog, blocked);
                 return;
             }
 
@@ -164,21 +170,26 @@ public class Downloader {
             File produced = OutputFinder.find(workDir, startedAt);
             if (produced == null || produced.length() == 0L) {
                 listener.onFailed(app.getString(R.string.err_no_file),
-                        fullLog + "\n\n--- work folder after the run ---\n" + listWorkDir(workDir));
+                        fullLog + "\n\n--- work folder after the run ---\n" + listWorkDir(workDir), false);
                 return;
             }
 
             // Instagram is the only site that offers nothing but VP9, and VP9 in an mp4 does
             // not play or share on the phone. Every other site keeps exactly what yt-dlp made.
-            File delivered = produced;
             String finalName = OutputFinder.displayName(produced);
+            String note = null;
+            File delivered = produced;
             if (instagram && qualityIndex != 5) {
-                delivered = ensurePlayable(produced, workDir);
-                if (delivered != produced) {
+                Playable result = ensurePlayable(produced, workDir, ytdlpCodecs(response.getOut()));
+                fullLog = fullLog + "\n\n--- playable output ---\n" + result.log;
+                delivered = result.file;
+                if (result.converted) {
                     finalName = stripExtension(finalName) + ".mp4";
                 }
+                if (result.note != null) note = result.note;
             }
             final String fileName = finalName;
+            final String deliveredNote = note;
             final long size = delivered.length();
 
             // The save is a separate step from the download: if it fails, say so and show why,
@@ -187,16 +198,17 @@ public class Downloader {
                 listener.onStage("saving");
                 Published published = publish(delivered, fileName, saveTree);
                 saveVerified = true;
-                listener.onFinished(fileName, published.uri, qualityLabel(qualityIndex), size, published.route);
+                listener.onFinished(fileName, published.uri, qualityLabel(qualityIndex), size,
+                        published.route, deliveredNote);
             } catch (Exception saveError) {
                 // the work folder is deliberately kept: it still holds the only copy of the file
                 listener.onFailed(app.getString(R.string.err_save_failed, describe(saveError)),
                         fullLog + "\n\n--- save step failed ---\n" + stackTrace(saveError)
-                                + "\n\n--- file kept for inspection ---\n" + workDir.getAbsolutePath());
+                                + "\n\n--- file kept for inspection ---\n" + workDir.getAbsolutePath(), false);
             }
         } catch (Exception e) {
             listener.onFailed(describe(e),
-                    fullLog.isEmpty() ? stackTrace(e) : fullLog + "\n\n--- app error ---\n" + stackTrace(e));
+                    fullLog.isEmpty() ? stackTrace(e) : fullLog + "\n\n--- app error ---\n" + stackTrace(e), false);
         } finally {
             if (workDir != null && saveVerified) {
                 deleteChildren(workDir);
@@ -262,69 +274,81 @@ public class Downloader {
 
     // ---------------- playable output ----------------
 
-    /** The pair every gallery, chat app and stock player decodes. */
-    private static final String MIME_H264 = "video/avc";
-    private static final String MIME_AAC = "audio/mp4a-latm";
-
     /**
      * Instagram hands out VP9 in an mp4 container. Nothing on the phone plays that: the gallery
-     * entry drops and WhatsApp refuses to share the file. When the download is not H.264/AAC,
-     * convert it with the bundled ffmpeg and hand back the converted file.
+     * entry drops and WhatsApp refuses to share the file. For an Instagram link the file is
+     * converted to H.264/AAC with the bundled ffmpeg unless the evidence positively says it is
+     * already H.264/AAC. Every other site is left exactly as yt-dlp made it.
      */
-    private File ensurePlayable(File source, File workDir) {
-        String[] codecs = probe(source);
-        boolean videoOk = MIME_H264.equals(codecs[0]);
-        boolean audioOk = codecs[1] == null || MIME_AAC.equals(codecs[1]);
-        if (videoOk && audioOk) {
-            return source;
+    private static final class Playable {
+        final File file;
+        final boolean converted;
+        final String note;
+        final String log;
+
+        Playable(File file, boolean converted, String note, String log) {
+            this.file = file;
+            this.converted = converted;
+            this.note = note;
+            this.log = log;
+        }
+    }
+
+    /** The codecs yt-dlp reported for the file it produced: {video, audio} or null. */
+    static String[] ytdlpCodecs(String stdout) {
+        if (stdout == null) return null;
+        for (String line : stdout.split("\n")) {
+            String trimmed = line.trim();
+            if (!trimmed.startsWith("BVDCODECS|")) continue;
+            String[] parts = trimmed.split("\\|");
+            if (parts.length < 3) continue;
+            return new String[]{parts[1].trim(), parts[2].trim()};
+        }
+        return null;
+    }
+
+    private Playable ensurePlayable(File source, File workDir, String[] reported) {
+        Mp4Codecs.Result header = Mp4Codecs.read(source);
+        String ytVideo = reported == null ? null : reported[0];
+        String ytAudio = reported == null ? null : reported[1];
+        boolean convert = ConversionDecision.shouldConvert(true, header, ytVideo, ytAudio);
+        String decision = "instagram=yes header=" + (header.parsed ? header.video + "/" + header.audio : "unreadable(" + header.reason + ")")
+                + " ytdlp=" + (reported == null ? "none" : ytVideo + "/" + ytAudio)
+                + " -> " + (convert ? "converting" : "left as downloaded");
+        if (!convert) {
+            return new Playable(source, false, null, decision);
         }
         listener.onStage("converting");
         File target = new File(workDir, "playable_" + System.currentTimeMillis() + ".mp4");
-        if (transcode(source, target, videoOk, audioOk) && target.length() > 0) {
+        boolean copyVideo = ConversionDecision.isAvc(header.video);
+        boolean copyAudio = ConversionDecision.isAac(header.audio);
+        String failure = transcode(source, target, copyVideo, copyAudio);
+        if (failure == null && target.length() > 0) {
             //noinspection ResultOfMethodCallIgnored
             source.delete();
-            return target;
+            return new Playable(target, true, null, decision + "\nconverted: h264/aac");
         }
         //noinspection ResultOfMethodCallIgnored
         target.delete();
-        return source;
+        String reason = failure == null ? "empty output" : failure;
+        return new Playable(source, false, app.getString(R.string.note_convert_failed),
+                decision + "\nconversion failed: " + reason);
     }
 
-    private String[] probe(File file) {
-        String video = null;
-        String audio = null;
-        MediaExtractor extractor = new MediaExtractor();
-        try {
-            extractor.setDataSource(file.getAbsolutePath());
-            for (int i = 0; i < extractor.getTrackCount(); i++) {
-                MediaFormat format = extractor.getTrackFormat(i);
-                String mime = format.getString(MediaFormat.KEY_MIME);
-                if (mime == null) continue;
-                if (mime.startsWith("video/") && video == null) {
-                    video = mime;
-                } else if (mime.startsWith("audio/") && audio == null) {
-                    audio = mime;
-                }
-            }
-        } catch (Exception e) {
-            // could not read the tracks: convert, it can only make the file more playable
-            return new String[]{"video/unknown", "audio/unknown"};
-        } finally {
-            try {
-                extractor.release();
-            } catch (Exception ignored) {
-            }
-        }
-        return new String[]{video, audio};
-    }
-
-    private boolean transcode(File source, File target, boolean copyVideo, boolean copyAudio) {
+    /**
+     * Runs the bundled ffmpeg. Returns null on success, or a one-line reason on failure.
+     */
+    private String transcode(File source, File target, boolean copyVideo, boolean copyAudio) {
         File binDir = new File(app.getApplicationInfo().nativeLibraryDir);
         File ffmpeg = new File(binDir, "libffmpeg.so");
         if (!ffmpeg.isFile()) {
-            return false;
+            return "ffmpeg binary missing at " + ffmpeg.getAbsolutePath();
         }
         File ffmpegDir = new File(new File(new File(app.getNoBackupFilesDir(), "youtubedl-android"), "packages"), "ffmpeg");
+        File libDir = new File(ffmpegDir, "usr/lib");
+        if (!libDir.isDirectory()) {
+            return "ffmpeg libraries missing at " + libDir.getAbsolutePath();
+        }
 
         List<String> command = new ArrayList<>();
         command.add(ffmpeg.getAbsolutePath());
@@ -365,10 +389,11 @@ public class Downloader {
         command.add(target.getAbsolutePath());
 
         Process process = null;
+        StringBuilder output = new StringBuilder();
         try {
             ProcessBuilder builder = new ProcessBuilder(command);
             builder.redirectErrorStream(true);
-            builder.environment().put("LD_LIBRARY_PATH", new File(ffmpegDir, "usr/lib").getAbsolutePath());
+            builder.environment().put("LD_LIBRARY_PATH", libDir.getAbsolutePath());
             builder.environment().put("PATH",
                     System.getenv("PATH") + ":" + binDir.getAbsolutePath());
             builder.environment().put("TMPDIR", app.getCacheDir().getAbsolutePath());
@@ -389,6 +414,7 @@ public class Downloader {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    if (output.length() < 4000) output.append(line).append('\n');
                     if (durationMs <= 0 || !line.startsWith("out_time_us=")) continue;
                     String value = line.substring("out_time_us=".length()).trim();
                     try {
@@ -403,14 +429,29 @@ public class Downloader {
             }
             int exitCode = process.waitFor();
             watchdog.interrupt();
-            return exitCode == 0;
+            if (exitCode == 0) return null;
+            String tail = lastLines(output.toString(), 3);
+            return "ffmpeg exit " + exitCode + (tail.isEmpty() ? "" : ": " + tail);
         } catch (Exception e) {
-            return false;
+            String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            return message;
         } finally {
             if (process != null) {
                 process.destroy();
             }
         }
+    }
+
+    private static String lastLines(String text, int count) {
+        String[] lines = text.trim().split("\n");
+        StringBuilder sb = new StringBuilder();
+        for (int i = Math.max(0, lines.length - count); i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.isEmpty() || line.contains("=")) continue;
+            if (sb.length() > 0) sb.append(" | ");
+            sb.append(line);
+        }
+        return sb.toString();
     }
 
     private static long durationMillis(File file) {
@@ -432,6 +473,21 @@ public class Downloader {
     private static String stripExtension(String name) {
         int dot = name.lastIndexOf('.');
         return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    /**
+     * yt-dlp's own words for "Instagram is refusing this": rate limit or login wall. It is the
+     * site blocking the request, not the app, and a cookies file is the way through.
+     */
+    public static boolean isInstagramBlocked(String stderr) {
+        if (stderr == null) return false;
+        String text = stderr.toLowerCase(Locale.US);
+        boolean instagram = text.contains("[instagram]") || text.contains("instagram.com");
+        if (!instagram) return false;
+        return text.contains("rate-limit reached or login required")
+                || text.contains("login required")
+                || text.contains("main webpage is locked behind the login page")
+                || text.contains("requested content is not available");
     }
 
     private Published publish(File source, String fileName, Uri saveTree) throws IOException {

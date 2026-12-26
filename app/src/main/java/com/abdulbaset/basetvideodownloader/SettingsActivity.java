@@ -22,6 +22,8 @@ public class SettingsActivity extends AppCompatActivity {
 
     private static final int REQ_TREE = 3001;
     private static final int REQ_COOKIES = 3002;
+    public static final String EXTRA_SCROLL_TO = "scroll_to";
+    public static final String SCROLL_COOKIES = "cookies";
 
     private TextView folderValue;
     private TextView folderNote;
@@ -29,6 +31,8 @@ public class SettingsActivity extends AppCompatActivity {
     private MaterialButton resetFolder;
     private TextView cookiesValue;
     private TextView engineValue;
+    private TextView engineNote;
+    private EngineManager engine;
     private MaterialButton updateEngine;
     private MaterialButtonToggleGroup languageGroup;
     private MaterialButtonToggleGroup themeGroup;
@@ -49,7 +53,9 @@ public class SettingsActivity extends AppCompatActivity {
         chooseFolder = findViewById(R.id.chooseFolderButton);
         resetFolder = findViewById(R.id.resetFolderButton);
         cookiesValue = findViewById(R.id.cookiesValue);
+        engine = new EngineManager(this);
         engineValue = findViewById(R.id.engineValue);
+        engineNote = findViewById(R.id.engineNote);
         updateEngine = findViewById(R.id.updateEngineButton);
         languageGroup = findViewById(R.id.languageGroup);
         themeGroup = findViewById(R.id.themeGroup);
@@ -99,6 +105,14 @@ public class SettingsActivity extends AppCompatActivity {
         updateFolderUi();
         updateCookiesUi();
         updateEngineUi();
+
+        if (SCROLL_COOKIES.equals(getIntent().getStringExtra(EXTRA_SCROLL_TO))) {
+            final androidx.core.widget.NestedScrollView scroll = findViewById(R.id.settingsScroll);
+            final View card = findViewById(R.id.cookiesCard);
+            if (scroll != null && card != null) {
+                scroll.post(() -> scroll.smoothScrollTo(0, card.getTop()));
+            }
+        }
     }
 
     private void pickCookiesFile() {
@@ -170,42 +184,38 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void updateEngineUi() {
-        String version;
-        try {
-            version = YoutubeDL.getInstance().version(getApplicationContext());
-        } catch (Exception e) {
-            version = null;
-        }
-        engineValue.setText(version == null || version.trim().isEmpty()
-                ? getString(R.string.engine_placeholder)
-                : getString(R.string.engine_label, version));
+        executor.execute(() -> {
+            final EngineManager.State state = engine.refresh();
+            runOnUiThread(() -> {
+                engineValue.setText(state.knowsVersion()
+                        ? getString(R.string.engine_label, state.realVersion)
+                        : getString(R.string.engine_unknown));
+                String note = null;
+                if (state.stale && state.lastError != null && !state.lastError.trim().isEmpty()) {
+                    note = getString(R.string.engine_banner_error, state.lastError);
+                } else if (state.stale) {
+                    note = getString(R.string.engine_stale_note);
+                }
+                engineNote.setText(note == null ? "" : note);
+                engineNote.setVisibility(note == null ? View.GONE : View.VISIBLE);
+            });
+        });
     }
 
     private void runEngineUpdate() {
         updateEngine.setEnabled(false);
         Toast.makeText(this, R.string.engine_updating, Toast.LENGTH_SHORT).show();
         executor.execute(() -> {
-            try {
-                YoutubeDL.getInstance().init(getApplicationContext());
-                YoutubeDL.UpdateStatus status = YoutubeDL.getInstance()
-                        .updateYoutubeDL(getApplicationContext(), YoutubeDL.UpdateChannel._STABLE);
-                final String version = YoutubeDL.getInstance().version(getApplicationContext());
-                runOnUiThread(() -> {
-                    updateEngine.setEnabled(true);
-                    updateEngineUi();
-                    String message = (status == YoutubeDL.UpdateStatus.DONE)
-                            ? getString(R.string.engine_updated, String.valueOf(version))
-                            : getString(R.string.engine_uptodate, String.valueOf(version));
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-                });
-            } catch (Exception e) {
-                final String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                runOnUiThread(() -> {
-                    updateEngine.setEnabled(false);
-                    updateEngine.setEnabled(true);
-                    Toast.makeText(this, getString(R.string.engine_update_failed, message), Toast.LENGTH_LONG).show();
-                });
-            }
+            final EngineManager.State state = engine.ensureCurrent(null);
+            runOnUiThread(() -> {
+                updateEngine.setEnabled(true);
+                updateEngineUi();
+                String message = state.stale
+                        ? getString(R.string.engine_update_failed,
+                            state.lastError == null ? getString(R.string.engine_unknown) : state.lastError)
+                        : getString(R.string.engine_uptodate, String.valueOf(state.realVersion));
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            });
         });
     }
 

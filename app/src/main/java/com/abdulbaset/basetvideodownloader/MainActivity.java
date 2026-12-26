@@ -53,6 +53,7 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     private static final int REQ_COOKIES = 1002;
     private static final String PREFS = "bvd_prefs";
     private static final String KEY_ENGINE_FIRST_UPDATE = "engine_first_update";
+    private static final String KEY_LAST_INSTAGRAM = "last_instagram_start";
 
     private TextInputLayout linkField;
     private TextInputEditText urlInput;
@@ -68,6 +69,7 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     private TextView etaText;
     private TextView doneText;
     private TextView errorText;
+    private TextView errorMessage;
     private TextView emptyHistory;
     private LinearLayout historyContainer;
     private LinearLayout pager;
@@ -75,6 +77,11 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     private MaterialButton prevPageButton;
     private MaterialButton nextPageButton;
     private MaterialToolbar toolbar;
+    private MaterialCardView engineBanner;
+    private TextView engineBannerText;
+    private MaterialButton engineRetryButton;
+    private MaterialButton openCookiesButton;
+    private EngineManager engine;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final List<HistoryStore.Item> historyItems = new ArrayList<>();
@@ -95,6 +102,11 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
 
         toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
+        engine = new EngineManager(this);
+        engineBanner = findViewById(R.id.engineBanner);
+        engineBannerText = findViewById(R.id.engineBannerText);
+        engineRetryButton = findViewById(R.id.engineRetryButton);
+        openCookiesButton = findViewById(R.id.openCookiesButton);
 
         linkField = findViewById(R.id.linkField);
         urlInput = findViewById(R.id.urlInput);
@@ -108,6 +120,7 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         etaText = findViewById(R.id.etaText);
         doneText = findViewById(R.id.doneText);
         errorText = findViewById(R.id.errorText);
+        errorMessage = findViewById(R.id.errorMessage);
         copyErrorButton = findViewById(R.id.copyErrorButton);
         hideErrorButton = findViewById(R.id.hideErrorButton);
         emptyHistory = findViewById(R.id.emptyHistory);
@@ -138,15 +151,15 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         });
         copyErrorButton.setOnClickListener(v -> copyErrorToClipboard());
         hideErrorButton.setOnClickListener(v -> errorCard.setVisibility(View.GONE));
+        openCookiesButton.setOnClickListener(v -> openCookiesSettings());
+        engineRetryButton.setOnClickListener(v -> runEngineEnsure());
 
         updateEngineLabel();
         refreshHistory();
         handleIncomingIntent(getIntent());
 
-        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        if (!prefs.getBoolean(KEY_ENGINE_FIRST_UPDATE, false)) {
-            runEngineUpdate(true);
-        }
+        updateEngineBanner(engine.state());
+        checkEngineAsync();
     }
 
     @Override
@@ -193,7 +206,7 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             return true;
         }
         if (id == R.id.action_update_engine) {
-            runEngineUpdate(false);
+            runEngineEnsure();
             return true;
         }
         if (id == R.id.action_clear_history) {
@@ -207,12 +220,8 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     // ---------------- engine ----------------
 
     private void updateEngineLabel() {
-        String version;
-        try {
-            version = YoutubeDL.getInstance().version(getApplicationContext());
-        } catch (Exception e) {
-            version = null;
-        }
+        EngineManager.State state = engine.state();
+        String version = state.knowsVersion() ? state.realVersion : null;
         if (toolbar != null) {
             if (version == null || version.trim().isEmpty()) {
                 toolbar.setSubtitle(null);
@@ -222,28 +231,62 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         }
     }
 
-    private void runEngineUpdate(final boolean firstRun) {
-        toast(getString(firstRun ? R.string.engine_first_run : R.string.engine_updating));
+    /** Reads the engine's real version and shows or hides the banner. Never guesses. */
+    private void checkEngineAsync() {
         executor.execute(() -> {
-            try {
-                YoutubeDL.getInstance().init(getApplicationContext());
-                YoutubeDL.UpdateStatus status = YoutubeDL.getInstance()
-                        .updateYoutubeDL(getApplicationContext(), YoutubeDL.UpdateChannel._STABLE);
-                final String version = YoutubeDL.getInstance().version(getApplicationContext());
-                runOnUiThread(() -> {
-                    updateEngineLabel();
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                            .putBoolean(KEY_ENGINE_FIRST_UPDATE, true).apply();
-                    String message = (status == YoutubeDL.UpdateStatus.DONE)
-                            ? getString(R.string.engine_updated, String.valueOf(version))
-                            : getString(R.string.engine_uptodate, String.valueOf(version));
-                    toast(message);
-                });
-            } catch (Exception e) {
-                final String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                runOnUiThread(() -> toast(getString(R.string.engine_update_failed, message)));
-            }
+            final EngineManager.State state = engine.refresh();
+            runOnUiThread(() -> {
+                updateEngineLabel();
+                updateEngineBanner(state);
+            });
         });
+    }
+
+    /** Re-renders the banner from what is stored, without touching the engine. */
+    public void renderEngineBanner() {
+        updateEngineBanner(engine.state());
+    }
+
+    private void updateEngineBanner(EngineManager.State state) {
+        if (engineBanner == null) return;
+        boolean hasError = state.lastError != null && !state.lastError.trim().isEmpty();
+        // nothing to say when the version could not be read and no attempt has failed yet:
+        // the first download tries the engine and records a real error if it cannot be fixed
+        if (!state.stale || (!state.knowsVersion() && !hasError)) {
+            engineBanner.setVisibility(View.GONE);
+            return;
+        }
+        String text = state.knowsVersion()
+                ? getString(R.string.engine_banner_old, state.realVersion)
+                : getString(R.string.engine_banner_unknown);
+        if (hasError) {
+            text = text + "\n" + getString(R.string.engine_banner_error, state.lastError);
+        }
+        engineBannerText.setText(text);
+        engineBanner.setVisibility(View.VISIBLE);
+    }
+
+    private void runEngineEnsure() {
+        toast(getString(R.string.engine_updating));
+        engineRetryButton.setEnabled(false);
+        executor.execute(() -> {
+            final EngineManager.State state = engine.ensureCurrent(MainActivity.this::onStage);
+            runOnUiThread(() -> {
+                engineRetryButton.setEnabled(true);
+                updateEngineLabel();
+                updateEngineBanner(state);
+                toast(state.stale
+                        ? getString(R.string.engine_update_failed,
+                            state.lastError == null ? getString(R.string.engine_unknown) : state.lastError)
+                        : getString(R.string.engine_uptodate, String.valueOf(state.realVersion)));
+            });
+        });
+    }
+
+    private void openCookiesSettings() {
+        Intent intent = new Intent(this, SettingsActivity.class);
+        intent.putExtra(SettingsActivity.EXTRA_SCROLL_TO, SettingsActivity.SCROLL_COOKIES);
+        startActivity(intent);
     }
 
     // ---------------- download ----------------
@@ -257,6 +300,16 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         linkField.setError(null);
         if (busy) {
             toast(getString(R.string.err_busy));
+            return;
+        }
+        if (UrlRules.isInstagram(url) && instagramCooldownLeft() > 0) {
+            stageText.setText(R.string.status_failed);
+            errorMessage.setText(getString(R.string.err_instagram_cooldown, instagramCooldownLeft()));
+            errorMessage.setVisibility(View.VISIBLE);
+            errorText.setText("");
+            errorText.setVisibility(View.GONE);
+            openCookiesButton.setVisibility(View.GONE);
+            errorCard.setVisibility(View.VISIBLE);
             return;
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
@@ -285,7 +338,18 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         pendingUrl = null;
     }
 
+    /** Instagram rate-limits repeated links; keep a minute between them. */
+    private long instagramCooldownLeft() {
+        long last = getSharedPreferences(PREFS, MODE_PRIVATE).getLong(KEY_LAST_INSTAGRAM, 0L);
+        long left = 60_000L - (System.currentTimeMillis() - last);
+        return left > 0 ? (left + 999L) / 1000L : 0L;
+    }
+
     private void startDownload(final String url, final int quality) {
+        if (UrlRules.isInstagram(url)) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putLong(KEY_LAST_INSTAGRAM, System.currentTimeMillis()).apply();
+        }
         busy = true;
         downloadButton.setEnabled(false);
         errorCard.setVisibility(View.GONE);
@@ -299,6 +363,12 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         final File cookies = CookieStore.loaded(this) ? CookieStore.file(this) : null;
         final Uri saveTree = SaveLocation.treeUri(this);
         executor.execute(() -> {
+            // the engine is brought up to date before the first download, not beside it
+            final EngineManager.State state = engine.ensureCurrent(MainActivity.this::onStage);
+            runOnUiThread(() -> {
+                updateEngineLabel();
+                updateEngineBanner(state);
+            });
             Downloader downloader = new Downloader(MainActivity.this, MainActivity.this);
             downloader.download(url, quality, cookies, saveTree);
         });
@@ -346,7 +416,7 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
 
     @Override
     public void onFinished(final String fileName, final Uri uri, final String quality,
-                           final long sizeBytes, final String saveRoute) {
+                           final long sizeBytes, final String saveRoute, final String note) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             busy = false;
@@ -357,8 +427,12 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             etaText.setText("");
             stageText.setText(R.string.status_done_short);
             doneText.setVisibility(View.VISIBLE);
-            doneText.setText(saveRoute == null || saveRoute.isEmpty()
-                    ? fileName : fileName + "\n" + saveRoute);
+            String doneLine = saveRoute == null || saveRoute.isEmpty()
+                    ? fileName : fileName + "\n" + saveRoute;
+            if (note != null && !note.trim().isEmpty()) {
+                doneLine = doneLine + "\n" + note;
+            }
+            doneText.setText(doneLine);
             HistoryStore.add(MainActivity.this,
                     new HistoryStore.Item(fileName, uri.toString(), quality, sizeBytes, System.currentTimeMillis()));
             urlInput.setText("");
@@ -369,7 +443,7 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
     }
 
     @Override
-    public void onFailed(final String message, final String fullLog) {
+    public void onFailed(final String message, final String fullLog, final boolean instagramBlocked) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             busy = false;
@@ -380,7 +454,13 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             etaText.setText("");
             progressCard.setVisibility(View.GONE);
             stageText.setText(R.string.status_failed);
-            errorText.setText(fullLog == null || fullLog.trim().isEmpty() ? message : fullLog);
+            // the explanation stands on its own; the box below keeps only yt-dlp's raw output
+            boolean hasMessage = message != null && !message.trim().isEmpty();
+            errorMessage.setText(hasMessage ? message : "");
+            errorMessage.setVisibility(hasMessage ? View.VISIBLE : View.GONE);
+            errorText.setText(fullLog == null ? "" : fullLog.trim());
+            errorText.setVisibility(fullLog == null || fullLog.trim().isEmpty() ? View.GONE : View.VISIBLE);
+            openCookiesButton.setVisibility(instagramBlocked ? View.VISIBLE : View.GONE);
             errorCard.setVisibility(View.VISIBLE);
         });
     }

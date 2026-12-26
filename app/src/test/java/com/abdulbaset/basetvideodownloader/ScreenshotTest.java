@@ -108,7 +108,7 @@ public class ScreenshotTest {
                 + "WARNING: [Instagram] DhDdbM6Rbt3: General metadata extraction failed (some metadata might be missing).\n"
                 + "WARNING: [Instagram] Main webpage is locked behind the login page. Retrying with embed webpage (some metadata might be missing).\n"
                 + "ERROR: [Instagram] DhDdbM6Rbt3: Requested content is not available, rate-limit reached or login required. Use --cookies-from-browser or --cookies for the authentication. See https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp for how to manually pass cookies\n";
-        activity.onFailed("Requested content is not available, rate-limit reached or login required.", log);
+        activity.onFailed("Requested content is not available, rate-limit reached or login required.", log, false);
         capture(activity, "shot_3_error.png");
     }
 
@@ -155,6 +155,30 @@ public class ScreenshotTest {
     }
 
     @Test
+    public void engine_banner_old_version() throws Exception {
+        MainActivity activity = launch();
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4));
+        Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        app.getSharedPreferences("bvd_prefs", Context.MODE_PRIVATE).edit()
+                .putString("engine_real_version", "2025.11.12")
+                .putString("engine_installed_version", "2026.12.12")
+                .remove("engine_last_error").apply();
+        activity.renderEngineBanner();
+        capture(activity, "shot_14_engine_banner.png");
+    }
+
+    @Test
+    public void instagram_blocked_error() throws Exception {
+        MainActivity activity = launch();
+        com.google.android.material.textfield.TextInputEditText url = activity.findViewById(R.id.urlInput);
+        url.setText("https://www.instagram.com/p/DhDdbM6Rbt3/");
+        String log = "WARNING: [Instagram] Main webpage is locked behind the login page. Retrying with embed webpage\n"
+                + "ERROR: [Instagram] DhDdbM6Rbt3: Requested content is not available, rate-limit reached or login required. Use --cookies-from-browser or --cookies for the authentication.";
+        activity.onFailed(activity.getString(R.string.err_instagram_blocked), log, true);
+        capture(activity, "shot_15_instagram_blocked.png");
+    }
+
+    @Test
     public void history_paged() throws Exception {
         Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
         HistoryStore.clear(app);
@@ -176,7 +200,7 @@ public class ScreenshotTest {
         url.setText("https://www.instagram.com/p/DhDdbM6Rbt3/");
         activity.onStage("saving");
         activity.onFinished("DhDdbM6Rbt3.mp4", android.net.Uri.parse("content://media/external/video/media/42"),
-                "MP4 أفضل جودة", 5_703_424L, "MediaStore row verified (Movies/Baset Video Downloader)");
+                "MP4 أفضل جودة", 5_703_424L, "MediaStore row verified (Movies/Baset Video Downloader)", null);
         capture(activity, "shot_7_done.png");
     }
 
