@@ -13,7 +13,7 @@
     <string name="stage_downloading">جاري التحميل</string>
     <string name="stage_processing">جاري المعالجة والتحويل…</string>
     <string name="stage_saving">جاري الحفظ في التنزيلات…</string>
-    <string name="stage_converting">جاري تحويل الفيديو لصيغة قابلة للتشغيل…</string>
+    <string name="stage_converting">جاري تحويل فيديو إنستجرام لصيغة قابلة للتشغيل…</string>
     <string name="percent_format">%1$d%%</string>
     <string name="eta_format">الباقي %1$s</string>
     <string name="status_done">تم الحفظ: %1$s</string>

@@ -77,7 +77,7 @@ public class Downloader {
         }
     }
 
-    private static String videoFormat(int index) {
+    private static String videoFormat(int index, boolean instagram) {
         String cap;
         switch (index) {
             case 1: cap = "[height<=1080]"; break;
@@ -86,9 +86,14 @@ public class Downloader {
             case 4: cap = "[height<=360]"; break;
             default: cap = ""; break;
         }
-        // H.264 + AAC first: that pair plays in every gallery, chat app and stock player.
-        // A site that offers nothing else (Instagram) falls through to the plain formats and
-        // the conversion step below turns the result into H.264/AAC.
+        if (instagram) {
+            // Instagram gets the best stream it has (1080p60 VP9) and the conversion below
+            // turns it into H.264/AAC at the same resolution and frame rate. Asking for H.264
+            // first here would silently drop the reel to 720p30.
+            return "bv*" + cap + "+ba/b" + cap + "/b";
+        }
+        // Everywhere else: H.264 + AAC first, because that pair plays in every gallery, chat
+        // app and stock player, and the file is delivered exactly as yt-dlp produced it.
         return "bv*[vcodec^=avc1]" + cap + "+ba[acodec^=mp4a]"
                 + "/b[vcodec^=avc1]" + cap
                 + "/bv*" + cap + "+ba"
@@ -98,6 +103,7 @@ public class Downloader {
 
     /** Blocking. Call from a worker thread. */
     public void download(String url, int qualityIndex, File cookiesFile, Uri saveTree) {
+        final boolean instagram = UrlRules.isInstagram(url);
         File workDir = null;
         boolean saveVerified = false;
         String fullLog = "";
@@ -130,8 +136,10 @@ public class Downloader {
                 request.addOption("--audio-format", "mp3");
                 request.addOption("--audio-quality", "0");
             } else {
-                request.addOption("-f", videoFormat(qualityIndex));
-                request.addOption("-S", "vcodec:h264,acodec:aac");
+                request.addOption("-f", videoFormat(qualityIndex, instagram));
+                if (!instagram) {
+                    request.addOption("-S", "vcodec:h264,acodec:aac");
+                }
                 request.addOption("--merge-output-format", "mp4");
             }
 
@@ -153,7 +161,6 @@ public class Downloader {
             }
 
             listener.onStage("processing");
-            String finalName;
             File produced = OutputFinder.find(workDir, startedAt);
             if (produced == null || produced.length() == 0L) {
                 listener.onFailed(app.getString(R.string.err_no_file),
@@ -161,20 +168,15 @@ public class Downloader {
                 return;
             }
 
+            // Instagram is the only site that offers nothing but VP9, and VP9 in an mp4 does
+            // not play or share on the phone. Every other site keeps exactly what yt-dlp made.
             File delivered = produced;
-            boolean converted = false;
-            if (qualityIndex != 5) {
-                String originalName = OutputFinder.displayName(produced);
+            String finalName = OutputFinder.displayName(produced);
+            if (instagram && qualityIndex != 5) {
                 delivered = ensurePlayable(produced, workDir);
-                converted = delivered != produced;
-                if (converted) {
-                    produced = delivered;
-                    finalName = stripExtension(originalName) + ".mp4";
-                } else {
-                    finalName = originalName;
+                if (delivered != produced) {
+                    finalName = stripExtension(finalName) + ".mp4";
                 }
-            } else {
-                finalName = OutputFinder.displayName(produced);
             }
             final String fileName = finalName;
             final long size = delivered.length();
@@ -338,9 +340,9 @@ public class Downloader {
             command.add("-c:v");
             command.add("libx264");
             command.add("-preset");
-            command.add("veryfast");
+            command.add("medium");
             command.add("-crf");
-            command.add("23");
+            command.add("20");
             command.add("-pix_fmt");
             command.add("yuv420p");
             command.add("-profile:v");
@@ -353,7 +355,7 @@ public class Downloader {
             command.add("-c:a");
             command.add("aac");
             command.add("-b:a");
-            command.add("160k");
+            command.add("192k");
         }
         command.add("-movflags");
         command.add("+faststart");

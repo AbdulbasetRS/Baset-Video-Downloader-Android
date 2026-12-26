@@ -71,7 +71,7 @@ An Android app that downloads video or audio from a link: YouTube, Instagram, Fa
 - Package `com.abdulbaset.basetvideodownloader`, Android 7.0+ (minSdk 24), arm64-v8a
 - Engine: [youtubedl-android](https://github.com/yausername/youtubedl-android) 0.18.1 (yt-dlp + ffmpeg + quickjs, bundled in the APK)
 - The app updates yt-dlp itself on first launch and from settings, so a stale extractor can be fixed without shipping a new APK
-- Output is always H.264 + AAC in an mp4: when a site only offers something else (Instagram serves VP9), the file is converted with the bundled ffmpeg so it plays in any gallery or chat app
+- Output prefers H.264 + AAC on every site, and is otherwise left exactly as downloaded; Instagram, which only serves VP9, is converted with the bundled ffmpeg at the same resolution and frame rate so it plays in any gallery or chat app
 - Optional `cookies.txt` import (in Settings) for sites that demand a login
 - Arabic and English UI with per-app locales, RTL, Material 3 with light, dark and system themes
 - Videos save to `Movies/Baset Video Downloader`, audio to `Music/Baset Video Downloader`, or to any folder you pick in settings

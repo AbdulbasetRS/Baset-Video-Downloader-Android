@@ -13,7 +13,7 @@
     <string name="stage_downloading">Downloading</string>
     <string name="stage_processing">Processing and converting…</string>
     <string name="stage_saving">Saving to Downloads…</string>
-    <string name="stage_converting">Converting to a playable format…</string>
+    <string name="stage_converting">Converting the Instagram video to a playable format…</string>
     <string name="percent_format">%1$d%%</string>
     <string name="eta_format">%1$s left</string>
     <string name="status_done">Saved: %1$s</string>
