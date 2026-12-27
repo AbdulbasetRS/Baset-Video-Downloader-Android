@@ -33,18 +33,30 @@ public final class HistoryStore {
         /** Where it was saved, as a code the UI turns into plain words. */
         public final String routeCode;
         public final String folder;
+        /** Which quality was chosen, as a code, so the label follows the app language. */
+        public final String qualityCode;
 
         public Item(String name, String uri, String quality, long size, long time) {
-            this(name, uri, quality, size, time, 0L, 0, 0, "", "");
+            this(name, uri, quality, size, time, 0L, 0, 0, "", "", "");
+        }
+
+        public Item(String name, String uri, String quality, String qualityCode, long size, long time) {
+            this(name, uri, quality, size, time, 0L, 0, 0, "", "", qualityCode);
         }
 
         public Item(String name, String uri, String quality, long size, long time,
                     long durationMs, int width, int height, String routeCode) {
-            this(name, uri, quality, size, time, durationMs, width, height, routeCode, "");
+            this(name, uri, quality, size, time, durationMs, width, height, routeCode, "", "");
         }
 
         public Item(String name, String uri, String quality, long size, long time,
                     long durationMs, int width, int height, String routeCode, String folder) {
+            this(name, uri, quality, size, time, durationMs, width, height, routeCode, folder, "");
+        }
+
+        public Item(String name, String uri, String quality, long size, long time,
+                    long durationMs, int width, int height, String routeCode, String folder,
+                    String qualityCode) {
             this.name = name;
             this.uri = uri;
             this.quality = quality;
@@ -55,6 +67,7 @@ public final class HistoryStore {
             this.height = height;
             this.routeCode = routeCode == null ? "" : routeCode;
             this.folder = folder == null ? "" : folder;
+            this.qualityCode = qualityCode == null ? "" : qualityCode;
             this.route = this.routeCode;
         }
 
@@ -89,7 +102,8 @@ public final class HistoryStore {
                         obj.optInt("width", 0),
                         obj.optInt("height", 0),
                         obj.optString("route", ""),
-                        obj.optString("folder", "")));
+                        obj.optString("folder", ""),
+                        obj.optString("qualityCode", "")));
             }
         } catch (Exception ignored) {
         }
@@ -137,6 +151,7 @@ public final class HistoryStore {
                 obj.put("height", item.height);
                 obj.put("route", item.routeCode);
                 obj.put("folder", item.folder);
+                obj.put("qualityCode", item.qualityCode);
             } catch (Exception ignored) {
             }
             array.put(obj);

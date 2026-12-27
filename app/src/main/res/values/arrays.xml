@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="quality_options">
-        <item>MP4 · أفضل جودة</item>
-        <item>MP4 · 1080p</item>
-        <item>MP4 · 720p</item>
-        <item>MP4 · 480p</item>
-        <item>MP4 · 360p</item>
-        <item>MP3 · صوت فقط</item>
+        <item>@string/quality_mp4_best</item>
+        <item>@string/quality_mp4_1080</item>
+        <item>@string/quality_mp4_720</item>
+        <item>@string/quality_mp4_480</item>
+        <item>@string/quality_mp4_360</item>
+        <item>@string/quality_mp3</item>
     </string-array>
 </resources>

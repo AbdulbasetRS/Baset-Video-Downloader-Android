@@ -130,7 +130,11 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         prevPageButton = findViewById(R.id.prevPageButton);
         nextPageButton = findViewById(R.id.nextPageButton);
 
-        qualityOptions = getResources().getStringArray(R.array.quality_options);
+        String[] rawQualityOptions = getResources().getStringArray(R.array.quality_options);
+        qualityOptions = new String[rawQualityOptions.length];
+        for (int i = 0; i < rawQualityOptions.length; i++) {
+            qualityOptions[i] = isolateLtr(rawQualityOptions[i]);
+        }
         qualityInput.setSimpleItems(qualityOptions);
         qualityInput.setText(qualityOptions[0], false);
         qualityInput.setOnItemClickListener((parent, view, position, id) -> {
@@ -419,8 +423,8 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
 
     @Override
     public void onFinished(final String fileName, final Uri uri, final String quality,
-                           final long sizeBytes, final String saveRoute, final String routeCode,
-                           final String folder, final String note,
+                           final String qualityCode, final long sizeBytes, final String saveRoute,
+                           final String routeCode, final String folder, final String note,
                            final long durationMs, final int width, final int height) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
@@ -441,7 +445,8 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             HistoryStore.add(MainActivity.this, new HistoryStore.Item(
                     fileName, uri.toString(), quality, sizeBytes, System.currentTimeMillis(),
                     durationMs, width, height,
-                    routeCode == null ? "" : routeCode, folder == null ? "" : folder));
+                    routeCode == null ? "" : routeCode, folder == null ? "" : folder,
+                    qualityCode == null ? "" : qualityCode));
             urlInput.setText("");
             page = 0;
             refreshHistory();
@@ -504,17 +509,16 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             TextView meta = row.findViewById(R.id.itemMeta);
             name.setText(item.name);
 
+            // two short values only here: a third one made the line long enough for the
+            // ellipsis to land inside a value. The full date lives in the expanded panel.
             StringBuilder metaText = new StringBuilder();
-            if (item.quality != null && !item.quality.isEmpty()) {
-                metaText.append(isolate(item.quality));
+            String qualityText = qualityText(item);
+            if (!qualityText.isEmpty()) {
+                metaText.append(qualityText);
             }
             if (item.size > 0) {
                 if (metaText.length() > 0) metaText.append(" • ");
                 metaText.append(isolate(formatBytes(item.size)));
-            }
-            if (item.time > 0) {
-                if (metaText.length() > 0) metaText.append(" • ");
-                metaText.append(isolate(format.format(new Date(item.time))));
             }
             meta.setText(metaText.toString());
 
@@ -559,8 +563,9 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
                 ? getString(R.string.detail_duration, isolate(formatDuration(item.durationMs))) : null);
         setDetail(resolution, item.width > 0 && item.height > 0
                 ? getString(R.string.detail_resolution, isolate(item.width + "\u00D7" + item.height)) : null);
-        setDetail(quality, item.quality == null || item.quality.isEmpty()
-                ? null : getString(R.string.detail_quality, isolate(item.quality)));
+        String qualityLine = qualityText(item);
+        setDetail(quality, qualityLine.isEmpty() ? null
+                : getString(R.string.detail_quality, qualityLine));
         if (location != null) {
             String where = routeText(item.routeCode, item.folder);
             location.setText(where == null
@@ -569,6 +574,24 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         }
         setDetail(date, item.time > 0
                 ? getString(R.string.detail_date, isolate(format.format(new Date(item.time)))) : null);
+    }
+
+    /** The quality in the app's current language; old entries keep the text they were saved with. */
+    private String qualityText(HistoryStore.Item item) {
+        String code = item.qualityCode == null ? "" : item.qualityCode.trim();
+        if (code.isEmpty()) code = codeFromLegacyLabel(item.quality);
+        int res;
+        switch (code) {
+            case "1080p": res = R.string.quality_mp4_1080; break;
+            case "720p": res = R.string.quality_mp4_720; break;
+            case "480p": res = R.string.quality_mp4_480; break;
+            case "360p": res = R.string.quality_mp4_360; break;
+            case "mp3": res = R.string.quality_mp3; break;
+            case "best": res = R.string.quality_mp4_best; break;
+            default: res = 0; break;
+        }
+        if (res != 0) return isolateLtr(getString(res));
+        return item.quality == null ? "" : isolateLtr(item.quality);
     }
 
     /**
@@ -597,6 +620,32 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             default:
                 return null;
         }
+    }
+
+    /**
+     * Entries saved before the app kept a code only carry their label text. Recover the code
+     * from it so an older entry reads the same way as a new one.
+     */
+    static String codeFromLegacyLabel(String label) {
+        if (label == null) return "";
+        String text = label.trim();
+        if (text.isEmpty()) return "";
+        if (text.contains("MP3")) return "mp3";
+        if (text.contains("1080")) return "1080p";
+        if (text.contains("720")) return "720p";
+        if (text.contains("480")) return "480p";
+        if (text.contains("360")) return "360p";
+        return "best";
+    }
+
+    /**
+     * A short label that keeps the order it was written in, whatever the paragraph direction.
+     * The quality label is authored "the words, then the format", and this keeps it that way
+     * on screen instead of letting the bidi algorithm swap the two around.
+     */
+    static String isolateLtr(String text) {
+        if (text == null) return "";
+        return "\u2066" + text + "\u2069";
     }
 
     /** Keeps a Latin or numeric run in its own direction inside an Arabic sentence. */

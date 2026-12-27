@@ -41,9 +41,9 @@ public class Downloader {
 
         void onProgress(float percent, long etaSeconds);
 
-        void onFinished(String fileName, Uri uri, String quality, long sizeBytes, String saveRoute,
-                        String routeCode, String folder, String note,
-                        long durationMs, int width, int height);
+        void onFinished(String fileName, Uri uri, String quality, String qualityCode,
+                        long sizeBytes, String saveRoute, String routeCode, String folder,
+                        String note, long durationMs, int width, int height);
 
         void onFailed(String message, String fullLog, boolean instagramBlocked);
     }
@@ -74,6 +74,18 @@ public class Downloader {
     public Downloader(Context context, Listener listener) {
         this.app = context.getApplicationContext();
         this.listener = listener;
+    }
+
+    /** Stable code for the chosen quality, so the history can label it in any language. */
+    static String qualityCode(int index) {
+        switch (index) {
+            case 1: return "1080p";
+            case 2: return "720p";
+            case 3: return "480p";
+            case 4: return "360p";
+            case 5: return "mp3";
+            default: return "best";
+        }
     }
 
     private String qualityLabel(int index) {
@@ -216,9 +228,9 @@ public class Downloader {
                 Published published = publish(delivered, fileName, saveTree);
                 saveVerified = true;
                 long[] media = mediaDetails(delivered);
-                listener.onFinished(fileName, published.uri, qualityLabel(qualityIndex), size,
-                        published.route, published.code, published.folder, deliveredNote,
-                        media[0], (int) media[1], (int) media[2]);
+                listener.onFinished(fileName, published.uri, qualityLabel(qualityIndex),
+                        qualityCode(qualityIndex), size, published.route, published.code,
+                        published.folder, deliveredNote, media[0], (int) media[1], (int) media[2]);
             } catch (Exception saveError) {
                 // the work folder is deliberately kept: it still holds the only copy of the file
                 listener.onFailed(app.getString(R.string.err_save_failed, describe(saveError)),

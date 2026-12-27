@@ -77,12 +77,12 @@
     <string name="page_next">التالي</string>
     <string name="page_indicator">%1$d من %2$d</string>
     <string name="status_done_short">تم الحفظ</string>
-    <string name="quality_mp4_best">MP4 · أفضل جودة</string>
-    <string name="quality_mp4_1080">MP4 · 1080p</string>
-    <string name="quality_mp4_720">MP4 · 720p</string>
-    <string name="quality_mp4_480">MP4 · 480p</string>
-    <string name="quality_mp4_360">MP4 · 360p</string>
-    <string name="quality_mp3">MP3 · صوت فقط</string>
+    <string name="quality_mp4_best">أفضل جودة MP4</string>
+    <string name="quality_mp4_1080">1080p MP4</string>
+    <string name="quality_mp4_720">720p MP4</string>
+    <string name="quality_mp4_480">480p MP4</string>
+    <string name="quality_mp4_360">360p MP4</string>
+    <string name="quality_mp3">صوت فقط MP3</string>
 
     <string name="err_temp_dir">مش قادر أعمل مجلد مؤقت</string>
     <string name="err_no_file">مفيش ملف نزل</string>

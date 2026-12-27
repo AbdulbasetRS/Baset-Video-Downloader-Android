@@ -121,13 +121,13 @@ public class ScreenshotTest {
         HistoryStore.clear(app);
         HistoryStore.add(app, new HistoryStore.Item(
                 "Baset Video Downloader - شرح البرنامج.mp4", "content://media/external/downloads/1",
-                "MP4 1080p", 48L * 1024 * 1024, now - 3600_000L));
+                "1080p MP4", "1080p", 48L * 1024 * 1024, now - 3600_000L));
         HistoryStore.add(app, new HistoryStore.Item(
                 "أغنية هادية.mp3", "content://media/external/downloads/2",
-                "MP3", 4L * 1024 * 1024 + 512 * 1024, now - 26 * 3600_000L));
+                "MP3 audio", "mp3", 4L * 1024 * 1024 + 512 * 1024, now - 26 * 3600_000L));
         HistoryStore.add(app, new HistoryStore.Item(
                 "instagram_reel.mp4", "content://media/external/downloads/3",
-                "MP4 أفضل جودة", 12L * 1024 * 1024, now - 50 * 3600_000L));
+                "best MP4", "best", 12L * 1024 * 1024, now - 50 * 3600_000L));
         MainActivity activity = launch();
         capture(activity, "shot_4_history_dark.png");
     }
@@ -186,11 +186,11 @@ public class ScreenshotTest {
         HistoryStore.clear(app);
         HistoryStore.add(app, new HistoryStore.Item(
                 "Baset Video Downloader - شرح البرنامج.mp4", "content://media/external/video/media/1",
-                "MP4 1080p", 48L * 1024 * 1024, now - 3600_000L,
-                125_000L, 1080, 1920, "gallery_video", "Baset Video Downloader"));
+                "1080p MP4", 48L * 1024 * 1024, now - 3600_000L,
+                125_000L, 1080, 1920, "gallery_video", "Baset Video Downloader", "1080p"));
         HistoryStore.add(app, new HistoryStore.Item(
                 "أغنية هادية.mp3", "content://media/external/audio/media/2",
-                "MP3", 4L * 1024 * 1024, now - 26 * 3600_000L));
+                "MP3 audio", "mp3", 4L * 1024 * 1024, now - 26 * 3600_000L));
         MainActivity activity = launch();
         android.widget.LinearLayout container = activity.findViewById(R.id.historyContainer);
         View detailed = container.getChildAt(1);
@@ -204,11 +204,13 @@ public class ScreenshotTest {
         Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
         HistoryStore.clear(app);
         long now = System.currentTimeMillis();
-        String[] qualities = {"MP4 1080p", "MP3", "MP4 أفضل جودة"};
+        String[] qualities = {"1080p MP4", "MP3 audio", "best MP4"};
+        String[] codes = {"1080p", "mp3", "best"};
         for (int i = 1; i <= 23; i++) {
             HistoryStore.add(app, new HistoryStore.Item(
                     "video_" + i + ".mp4", "content://media/external/downloads/" + i,
-                    qualities[i % 3], (i * 7L) * 1024 * 1024, now - i * 3600_000L));
+                    qualities[i % 3], (i * 7L) * 1024 * 1024, now - i * 3600_000L,
+                    0L, 0, 0, "", "", codes[i % 3]));
         }
         MainActivity activity = launch();
         capture(activity, "shot_6_history_paged.png");
@@ -221,7 +223,7 @@ public class ScreenshotTest {
         url.setText("https://www.instagram.com/p/DhDdbM6Rbt3/");
         activity.onStage("saving");
         activity.onFinished("DhDdbM6Rbt3.mp4", android.net.Uri.parse("content://media/external/video/media/42"),
-                "MP4 أفضل جودة", 5_703_424L,
+                "أفضل جودة MP4", "best", 5_703_424L,
                 "في معرض الصور — مجلد Baset Video Downloader",
                 "gallery_video", "Baset Video Downloader", null, 29_250L, 1080, 1920);
         capture(activity, "shot_7_done.png");
