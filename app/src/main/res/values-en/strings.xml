@@ -117,6 +117,8 @@
     <string name="lang_arabic">Arabic</string>
     <string name="lang_english">English</string>
     <string name="engine_placeholder">—</string>
+    <string name="err_save_routes">Could not save the file anywhere: %1$s</string>
+    <string name="route_app_folder">App folder: %1$s</string>
     <string name="engine_banner_old">The engine running now is old: yt-dlp %1$s. Instagram and YouTube can fail because of that.</string>
     <string name="engine_banner_unknown">Cannot confirm which engine version is running. Downloads may fail.</string>
     <string name="engine_banner_error">Last update attempt: %1$s</string>

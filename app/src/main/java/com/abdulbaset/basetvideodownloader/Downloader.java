@@ -78,7 +78,13 @@ public class Downloader {
         }
     }
 
-    private static String videoFormat(int index, boolean instagram) {
+    /**
+     * H.264 + AAC first on every site, Instagram included: that pair plays in every gallery,
+     * chat app and stock player without any work on our side. Instagram usually has such a
+     * rendition (a progressive mp4), and taking it means the file never needs converting.
+     * The plain formats at the end are the fallback for a post that only offers VP9.
+     */
+    static String videoFormat(int index) {
         String cap;
         switch (index) {
             case 1: cap = "[height<=1080]"; break;
@@ -87,14 +93,6 @@ public class Downloader {
             case 4: cap = "[height<=360]"; break;
             default: cap = ""; break;
         }
-        if (instagram) {
-            // Instagram gets the best stream it has (1080p60 VP9) and the conversion below
-            // turns it into H.264/AAC at the same resolution and frame rate. Asking for H.264
-            // first here would silently drop the reel to 720p30.
-            return "bv*" + cap + "+ba/b" + cap + "/b";
-        }
-        // Everywhere else: H.264 + AAC first, because that pair plays in every gallery, chat
-        // app and stock player, and the file is delivered exactly as yt-dlp produced it.
         return "bv*[vcodec^=avc1]" + cap + "+ba[acodec^=mp4a]"
                 + "/b[vcodec^=avc1]" + cap
                 + "/bv*" + cap + "+ba"
@@ -137,10 +135,8 @@ public class Downloader {
                 request.addOption("--audio-format", "mp3");
                 request.addOption("--audio-quality", "0");
             } else {
-                request.addOption("-f", videoFormat(qualityIndex, instagram));
-                if (!instagram) {
-                    request.addOption("-S", "vcodec:h264,acodec:aac");
-                }
+                request.addOption("-f", videoFormat(qualityIndex));
+                request.addOption("-S", "vcodec:h264,acodec:aac");
                 request.addOption("--merge-output-format", "mp4");
                 // a second opinion on the codecs, from the tool that produced the file
                 request.addOption("--no-simulate");
@@ -322,23 +318,37 @@ public class Downloader {
         File target = new File(workDir, "playable_" + System.currentTimeMillis() + ".mp4");
         boolean copyVideo = ConversionDecision.isAvc(header.video);
         boolean copyAudio = ConversionDecision.isAac(header.audio);
-        String failure = transcode(source, target, copyVideo, copyAudio);
-        if (failure == null && target.length() > 0) {
+        // software encoder first; the phone's own H.264 encoder second, in case this build of
+        // ffmpeg has no usable libx264 at runtime
+        String failure = transcode(source, target, copyVideo, copyAudio, "libx264");
+        if (failure != null || target.length() <= 0) {
             //noinspection ResultOfMethodCallIgnored
-            source.delete();
-            return new Playable(target, true, null, decision + "\nconverted: h264/aac");
+            target.delete();
+            String first = failure == null ? "empty output" : failure;
+            String second = copyVideo ? first
+                    : transcode(source, target, false, copyAudio, "h264_mediacodec");
+            if (second == null && target.length() > 0) {
+                //noinspection ResultOfMethodCallIgnored
+                source.delete();
+                return new Playable(target, true, null,
+                        decision + "\nconverted with the device encoder after: " + first);
+            }
+            //noinspection ResultOfMethodCallIgnored
+            target.delete();
+            String reason = copyVideo ? first : first + " | then " + (second == null ? "empty output" : second);
+            return new Playable(source, false, app.getString(R.string.note_convert_failed),
+                    decision + "\nconversion failed: " + reason);
         }
         //noinspection ResultOfMethodCallIgnored
-        target.delete();
-        String reason = failure == null ? "empty output" : failure;
-        return new Playable(source, false, app.getString(R.string.note_convert_failed),
-                decision + "\nconversion failed: " + reason);
+        source.delete();
+        return new Playable(target, true, null, decision + "\nconverted: h264/aac");
     }
 
     /**
      * Runs the bundled ffmpeg. Returns null on success, or a one-line reason on failure.
      */
-    private String transcode(File source, File target, boolean copyVideo, boolean copyAudio) {
+    private String transcode(File source, File target, boolean copyVideo, boolean copyAudio,
+                             String videoEncoder) {
         File binDir = new File(app.getApplicationInfo().nativeLibraryDir);
         File ffmpeg = new File(binDir, "libffmpeg.so");
         if (!ffmpeg.isFile()) {
@@ -362,15 +372,20 @@ public class Downloader {
             command.add("copy");
         } else {
             command.add("-c:v");
-            command.add("libx264");
-            command.add("-preset");
-            command.add("medium");
-            command.add("-crf");
-            command.add("20");
+            command.add(videoEncoder);
+            if ("libx264".equals(videoEncoder)) {
+                command.add("-preset");
+                command.add("medium");
+                command.add("-crf");
+                command.add("20");
+                command.add("-profile:v");
+                command.add("high");
+            } else {
+                command.add("-b:v");
+                command.add("6M");
+            }
             command.add("-pix_fmt");
             command.add("yuv420p");
-            command.add("-profile:v");
-            command.add("high");
         }
         if (copyAudio) {
             command.add("-c:a");
@@ -414,7 +429,10 @@ public class Downloader {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    if (output.length() < 4000) output.append(line).append('\n');
+                    // progress keys would fill the buffer and push the real error out of it
+                    if (!line.matches("[a-z_]+=.*") && output.length() < 4000) {
+                        output.append(line).append('\n');
+                    }
                     if (durationMs <= 0 || !line.startsWith("out_time_us=")) continue;
                     String value = line.substring("out_time_us=".length()).trim();
                     try {
@@ -442,14 +460,19 @@ public class Downloader {
         }
     }
 
-    private static String lastLines(String text, int count) {
+    /** The last few lines ffmpeg actually said, skipping its key=value progress output. */
+    static String lastLines(String text, int count) {
+        if (text == null) return "";
         String[] lines = text.trim().split("\n");
         StringBuilder sb = new StringBuilder();
-        for (int i = Math.max(0, lines.length - count); i < lines.length; i++) {
+        int kept = 0;
+        for (int i = lines.length - 1; i >= 0 && kept < count; i--) {
             String line = lines[i].trim();
-            if (line.isEmpty() || line.contains("=")) continue;
-            if (sb.length() > 0) sb.append(" | ");
-            sb.append(line);
+            if (line.isEmpty()) continue;
+            // progress keys look like "frame=  12" / "out_time_us=40000"; errors do not
+            if (line.matches("[a-z_]+=.*")) continue;
+            sb.insert(0, kept == 0 ? line : line + " | ");
+            kept++;
         }
         return sb.toString();
     }
@@ -496,77 +519,126 @@ public class Downloader {
             Uri document = publishToTree(source, fileName, mime, saveTree);
             return new Published(document, app.getString(R.string.route_custom_folder));
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
-            values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-            // Video and Audio rows belong under Movies and Music; a Video row pointing into
-            // Download/ is not something every OEM MediaProvider keeps.
-            String relativePath;
-            if (mime.startsWith("video/")) {
-                relativePath = Environment.DIRECTORY_MOVIES + "/" + SUBFOLDER;
-            } else if (mime.startsWith("audio/")) {
-                relativePath = Environment.DIRECTORY_MUSIC + "/" + SUBFOLDER;
-            } else {
-                relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + SUBFOLDER;
-            }
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
-            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            // Insert into the collection that matches the media type. A row in the Downloads
-            // collection has no media type, so gallery apps never index it as a video or a
-            // track: they only see the file when the system scanner happens to add its own row
-            // for the same path, and MediaProvider then reconciles the two rows and the entry
-            // drops out of the gallery again. Video/Audio rows are stable.
-            Uri collection;
-            if (mime.startsWith("video/")) {
-                collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-            } else if (mime.startsWith("audio/")) {
-                collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-            } else {
-                collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-            }
-            // a deleted file can leave a trashed row at the same path, and the insert then
-            // fails or is ignored; clear the way first
-            deleteRowsAt(collection, relativePath, fileName);
-            Uri target = app.getContentResolver().insert(collection, values);
-            if (target == null) {
-                throw new IOException(app.getString(R.string.err_media_insert));
-            }
-            try {
-                OutputStream out = app.getContentResolver().openOutputStream(target);
-                if (out == null) {
-                    throw new IOException(app.getString(R.string.err_media_write));
-                }
-                try (InputStream in = new FileInputStream(source)) {
-                    copy(in, out);
-                } finally {
-                    out.close();
-                }
-                ContentValues done = new ContentValues();
-                done.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                app.getContentResolver().update(target, done, null, null);
 
-                // read the row back and confirm the file really is where the row says it is
-                if (rowIsUsable(target, source.length())) {
-                    return new Published(target, app.getString(R.string.route_media_store, relativePath));
-                }
-                // the provider accepted the row but not the file: drop the row, write plainly
-                try {
-                    app.getContentResolver().delete(target, null, null);
-                } catch (Exception ignored) {
-                }
-                return publishLegacy(source, fileName, mime);
-            } catch (IOException e) {
-                // do not leave a half-written row behind in the Downloads collection
-                try {
-                    app.getContentResolver().delete(target, null, null);
-                } catch (Exception ignored) {
-                }
-                throw e;
+        StringBuilder failures = new StringBuilder();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // 1. the media collection that matches the type: gallery and music apps see these
+            try {
+                return publishToMediaCollection(source, fileName, mime, mediaCollection(mime), mediaPath(mime));
+            } catch (Exception e) {
+                failures.append("\nmedia: ").append(describe(e));
+            }
+            // 2. the Downloads collection, which is more permissive on some OEM builds
+            try {
+                return publishToMediaCollection(source, fileName, mime,
+                        MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                        Environment.DIRECTORY_DOWNLOADS + "/" + SUBFOLDER);
+            } catch (Exception e) {
+                failures.append("\ndownloads: ").append(describe(e));
             }
         }
+        // 3. the app's own external folder: no permission needed, and the scanner indexes it
+        try {
+            return publishToAppDir(source, fileName, mime);
+        } catch (Exception e) {
+            failures.append("\napp folder: ").append(describe(e));
+        }
+        // 4. a plain write into the public folder, for devices where that is still allowed
+        try {
+            return publishLegacy(source, fileName, mime);
+        } catch (Exception e) {
+            failures.append("\npublic folder: ").append(describe(e));
+        }
+        throw new IOException(app.getString(R.string.err_save_routes, failures.toString().trim()));
+    }
 
-        return publishLegacy(source, fileName, mime);
+    private Uri mediaCollection(String mime) {
+        if (mime.startsWith("video/")) {
+            return MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        }
+        if (mime.startsWith("audio/")) {
+            return MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        }
+        return MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+    }
+
+    /** Video and Audio rows belong under Movies and Music; a Video row pointing into Download/
+     *  is not something every OEM MediaProvider keeps. */
+    private String mediaPath(String mime) {
+        if (mime.startsWith("video/")) return Environment.DIRECTORY_MOVIES + "/" + SUBFOLDER;
+        if (mime.startsWith("audio/")) return Environment.DIRECTORY_MUSIC + "/" + SUBFOLDER;
+        return Environment.DIRECTORY_DOWNLOADS + "/" + SUBFOLDER;
+    }
+
+    /** Writes one row into a MediaStore collection and verifies the file behind it. */
+    private Published publishToMediaCollection(File source, String fileName, String mime,
+                                               Uri collection, String relativePath) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        // a deleted file can leave a trashed row at the same path, and the insert then fails
+        // or is ignored; clear the way first
+        deleteRowsAt(collection, relativePath, fileName);
+        Uri target = app.getContentResolver().insert(collection, values);
+        if (target == null) {
+            throw new IOException(app.getString(R.string.err_media_insert));
+        }
+        try {
+            OutputStream out = app.getContentResolver().openOutputStream(target);
+            if (out == null) {
+                throw new IOException(app.getString(R.string.err_media_write));
+            }
+            try (InputStream in = new FileInputStream(source)) {
+                copy(in, out);
+            } finally {
+                out.close();
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            app.getContentResolver().update(target, done, null, null);
+            if (rowIsUsable(target, source.length())) {
+                return new Published(target, app.getString(R.string.route_media_store, relativePath));
+            }
+            // the provider accepted the row but not the file: drop the row and let the caller
+            // try the next route
+            try {
+                app.getContentResolver().delete(target, null, null);
+            } catch (Exception ignored) {
+            }
+            throw new IOException(app.getString(R.string.err_media_write));
+        } catch (IOException e) {
+            try {
+                app.getContentResolver().delete(target, null, null);
+            } catch (Exception ignored) {
+            }
+            throw e;
+        }
+    }
+
+    /** The app's own external folder plus a scan: no storage permission involved. */
+    private Published publishToAppDir(File source, String fileName, String mime) throws IOException {
+        File base = app.getExternalFilesDir(mime.startsWith("audio/")
+                ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_MOVIES);
+        if (base == null) base = app.getExternalFilesDir(null);
+        if (base == null) throw new IOException(app.getString(R.string.err_downloads_dir));
+        File dir = new File(base, SUBFOLDER);
+        if (!dir.exists() && !dir.mkdirs() && !dir.exists()) {
+            throw new IOException(app.getString(R.string.err_downloads_dir));
+        }
+        File dest = new File(dir, fileName);
+        try (InputStream in = new FileInputStream(source);
+             OutputStream out = new FileOutputStream(dest)) {
+            copy(in, out);
+        }
+        android.media.MediaScannerConnection.scanFile(app,
+                new String[]{dest.getAbsolutePath()}, new String[]{mime}, null);
+        if (!dest.exists() || dest.length() != source.length()) {
+            throw new IOException(app.getString(R.string.err_media_write));
+        }
+        return new Published(Uri.fromFile(dest),
+                app.getString(R.string.route_app_folder, dir.getAbsolutePath()));
     }
 
     /** Plain file write into the public Download folder, then ask the scanner to index it. */
@@ -592,19 +664,25 @@ public class Downloader {
         return new Published(Uri.fromFile(dest), app.getString(R.string.route_file_scan));
     }
 
-    /** True when the row resolves to a file of the expected size. */
+    /**
+     * True when the row really holds a file of the expected size. The DATA column is not used:
+     * on modern Android it is often unreadable for the app's own rows, and treating that as a
+     * failed save sent the file down a fallback route that could only fail too.
+     */
     private boolean rowIsUsable(Uri row, long expectedSize) {
         try (android.database.Cursor cursor = app.getContentResolver().query(row,
-                new String[]{MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE,
-                        MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
-            if (cursor == null || !cursor.moveToFirst()) return false;
-            String path = cursor.getString(0);
-            long size = cursor.getLong(1);
-            if (path == null || path.isEmpty()) return false;
-            File file = new File(path);
-            if (!file.exists()) return false;
-            if (expectedSize > 0 && file.length() != expectedSize) return false;
-            return size <= 0 || size == file.length();
+                new String[]{MediaStore.MediaColumns.SIZE}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
+                long size = cursor.getLong(0);
+                if (expectedSize > 0 && size == expectedSize) return true;
+            }
+        } catch (Exception ignored) {
+        }
+        try (android.os.ParcelFileDescriptor pfd =
+                     app.getContentResolver().openFileDescriptor(row, "r")) {
+            if (pfd == null) return false;
+            long size = pfd.getStatSize();
+            return expectedSize <= 0 || size == expectedSize;
         } catch (Exception e) {
             return false;
         }

@@ -116,6 +116,8 @@
     <string name="lang_arabic">العربية</string>
     <string name="lang_english">English</string>
     <string name="engine_placeholder">—</string>
+    <string name="err_save_routes">مقدرتش أحفظ الملف في أي مكان: %1$s</string>
+    <string name="route_app_folder">مجلد التطبيق: %1$s</string>
     <string name="engine_banner_old">المحرك اللي شغال دلوقتي قديم: yt-dlp %1$s. إنستجرام ويوتيوب ممكن يفشلوا بسبب كده.</string>
     <string name="engine_banner_unknown">مش قادر أتأكد من إصدار المحرك اللي شغال. التحميل ممكن يفشل.</string>
     <string name="engine_banner_error">آخر محاولة تحديث: %1$s</string>
