@@ -117,6 +117,9 @@
     <string name="lang_arabic">Arabic</string>
     <string name="lang_english">English</string>
     <string name="engine_placeholder">—</string>
+    <string name="err_youtube_blocked">YouTube refused the request: it suspects automated traffic and wants a sign-in (its bot check). That is YouTube, not the app. Try again in a little while, or import a cookies file in Settings, which gets past it.</string>
+    <string name="err_youtube_timeout">YouTube did not answer in time. The network or YouTube itself is slow right now — try again in a little while.</string>
+    <string name="stage_retrying">YouTube refused the first attempt, trying another route…</string>
     <string name="err_save_routes">Could not save the file anywhere: %1$s</string>
     <string name="route_app_folder">App folder: %1$s</string>
     <string name="engine_banner_old">The engine running now is old: yt-dlp %1$s. Instagram and YouTube can fail because of that.</string>

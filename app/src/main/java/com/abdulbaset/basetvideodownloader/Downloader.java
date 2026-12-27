@@ -120,28 +120,7 @@ public class Downloader {
                 throw new IOException(app.getString(R.string.err_temp_dir));
             }
 
-            YoutubeDLRequest request = new YoutubeDLRequest(url);
-            request.addOption("--no-playlist");
-            request.addOption("--no-mtime");
-            request.addOption("--no-part");
-            request.addOption("-o", new File(workDir, "bvd_%(title).80s.%(ext)s").getAbsolutePath());
-            if (cookiesFile != null && cookiesFile.isFile() && cookiesFile.length() > 0) {
-                request.addOption("--cookies", cookiesFile.getAbsolutePath());
-            }
-
-            if (qualityIndex == 5) {
-                request.addOption("-f", "ba/b");
-                request.addOption("-x");
-                request.addOption("--audio-format", "mp3");
-                request.addOption("--audio-quality", "0");
-            } else {
-                request.addOption("-f", videoFormat(qualityIndex));
-                request.addOption("-S", "vcodec:h264,acodec:aac");
-                request.addOption("--merge-output-format", "mp4");
-                // a second opinion on the codecs, from the tool that produced the file
-                request.addOption("--no-simulate");
-                request.addOption("--print", "after_move:BVDCODECS|%(vcodec)s|%(acodec)s");
-            }
+            YoutubeDLRequest request = buildRequest(url, qualityIndex, workDir, cookiesFile, null);
 
             listener.onStage("download");
             final long startedAt = System.currentTimeMillis() - 1000L;
@@ -155,10 +134,39 @@ public class Downloader {
 
             YoutubeDLResponse response = YoutubeDL.getInstance().execute(request, null, callback);
             fullLog = buildLog(response);
+
+            // YouTube answers a request it does not like by asking for a sign-in. That is its
+            // own bot check, not a broken link, and a different extractor client often gets
+            // through. A short bounded rotation, only when the first attempt was refused.
+            if (response.getExitCode() != 0 && UrlRules.isYouTube(url) && isYouTubeBlock(response.getErr())) {
+                final String[] clients = youtubeClients();
+                for (int i = 0; i < clients.length; i++) {
+                    listener.onStage("retrying");
+                    YoutubeDLRequest retry = buildRequest(url, qualityIndex, workDir, cookiesFile, clients[i]);
+                    YoutubeDLResponse attempt = YoutubeDL.getInstance().execute(retry, null, callback);
+                    fullLog = fullLog + "\n\n=== retry with the " + clients[i] + " client ===\n" + buildLog(attempt);
+                    if (attempt.getExitCode() == 0) {
+                        response = attempt;
+                        break;
+                    }
+                }
+            }
+
             if (response.getExitCode() != 0) {
-                boolean blocked = isInstagramBlocked(response.getErr());
-                listener.onFailed(blocked ? app.getString(R.string.err_instagram_blocked)
-                        : lastErrorLine(response), fullLog, blocked);
+                boolean instagramBlocked = isInstagramBlocked(response.getErr());
+                boolean youtubeBlocked = UrlRules.isYouTube(url) && isYouTubeBlock(response.getErr());
+                boolean youtubeTimeout = UrlRules.isYouTube(url) && isYouTubeTimeout(response.getErr());
+                String message;
+                if (instagramBlocked) {
+                    message = app.getString(R.string.err_instagram_blocked);
+                } else if (youtubeBlocked) {
+                    message = app.getString(R.string.err_youtube_blocked);
+                } else if (youtubeTimeout) {
+                    message = app.getString(R.string.err_youtube_timeout);
+                } else {
+                    message = lastErrorLine(response);
+                }
+                listener.onFailed(message, fullLog, instagramBlocked || youtubeBlocked);
                 return;
             }
 
@@ -266,6 +274,73 @@ public class Downloader {
         }
         if (last.length() > 300) last = last.substring(0, 300);
         return last;
+    }
+
+    /**
+     * The yt-dlp request. {@code client} null means the default extractor client, which is what
+     * every download uses; a client name is only passed when a previous attempt was refused.
+     */
+    private YoutubeDLRequest buildRequest(String url, int qualityIndex, File workDir,
+                                          File cookiesFile, String client) {
+        YoutubeDLRequest request = new YoutubeDLRequest(url);
+        request.addOption("--no-playlist");
+        request.addOption("--no-mtime");
+        request.addOption("--no-part");
+        request.addOption("-o", new File(workDir, "bvd_%(title).80s.%(ext)s").getAbsolutePath());
+        if (cookiesFile != null && cookiesFile.isFile() && cookiesFile.length() > 0) {
+            request.addOption("--cookies", cookiesFile.getAbsolutePath());
+        }
+        if (client != null) {
+            // one client, one try: the point is to move on quickly, not to hammer YouTube
+            request.addOption("--extractor-args", "youtube:player_client=" + client);
+            request.addOption("--retries", "1");
+            request.addOption("--fragment-retries", "1");
+        }
+        if (qualityIndex == 5) {
+            request.addOption("-f", "ba/b");
+            request.addOption("-x");
+            request.addOption("--audio-format", "mp3");
+            request.addOption("--audio-quality", "0");
+        } else {
+            request.addOption("-f", videoFormat(qualityIndex));
+            request.addOption("-S", "vcodec:h264,acodec:aac");
+            request.addOption("--merge-output-format", "mp4");
+            // a second opinion on the codecs, from the tool that produced the file
+            request.addOption("--no-simulate");
+            request.addOption("--print", "after_move:BVDCODECS|%(vcodec)s|%(acodec)s");
+        }
+        return request;
+    }
+
+    /**
+     * The clients tried, in order, when YouTube refuses the default one. Kept short on purpose:
+     * the bundle ships quickjs (the library already passes it as the JS runtime) but no PO token
+     * provider, so the clients that need a PO token are not on this list.
+     */
+    static String[] youtubeClients() {
+        return new String[]{"tv", "android_vr", "ios"};
+    }
+
+    /** YouTube's own "prove you are not a robot" answer. */
+    public static boolean isYouTubeBlock(String stderr) {
+        if (stderr == null) return false;
+        String text = stderr.toLowerCase(Locale.US);
+        boolean youtube = text.contains("[youtube]") || text.contains("youtube.com");
+        if (!youtube) return false;
+        return text.contains("sign in to confirm")
+                || text.contains("not a bot")
+                || text.contains("confirm you\u2019re not a bot")
+                || text.contains("please sign in");
+    }
+
+    /** The request never got an answer at all. */
+    public static boolean isYouTubeTimeout(String stderr) {
+        if (stderr == null) return false;
+        String text = stderr.toLowerCase(Locale.US);
+        boolean youtube = text.contains("[youtube]") || text.contains("youtube.com");
+        if (!youtube) return false;
+        return text.contains("timed out") || text.contains("transporterror")
+                || text.contains("connection reset") || text.contains("unable to download webpage");
     }
 
     // ---------------- playable output ----------------

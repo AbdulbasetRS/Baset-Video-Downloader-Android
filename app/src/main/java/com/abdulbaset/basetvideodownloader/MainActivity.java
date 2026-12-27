@@ -389,6 +389,9 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             } else if ("processing".equals(stage)) {
                 progressBar.setIndeterminate(true);
                 stageText.setText(R.string.stage_processing);
+            } else if ("retrying".equals(stage)) {
+                progressBar.setIndeterminate(true);
+                stageText.setText(R.string.stage_retrying);
             } else if ("converting".equals(stage)) {
                 progressBar.setIndeterminate(false);
                 progressBar.setProgressCompat(0, false);

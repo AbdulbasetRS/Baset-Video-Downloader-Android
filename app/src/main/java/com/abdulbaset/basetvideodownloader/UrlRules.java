@@ -19,6 +19,14 @@ public final class UrlRules {
         return host.equals("instagram.com") || host.endsWith(".instagram.com");
     }
 
+    /** True for a YouTube link: the site whose extractor has its own bot check. */
+    public static boolean isYouTube(String url) {
+        String host = host(url);
+        if (host == null) return false;
+        return host.equals("youtube.com") || host.endsWith(".youtube.com")
+                || host.equals("youtu.be") || host.endsWith(".youtu.be");
+    }
+
     static String host(String url) {
         if (url == null) return null;
         String trimmed = url.trim();
