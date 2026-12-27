@@ -25,13 +25,27 @@ public final class HistoryStore {
         public final String quality;
         public final long size;
         public final long time;
+        /** Recorded details; 0 or empty means the app never captured it for this entry. */
+        public final long durationMs;
+        public final int width;
+        public final int height;
+        public final String route;
 
         public Item(String name, String uri, String quality, long size, long time) {
+            this(name, uri, quality, size, time, 0L, 0, 0, "");
+        }
+
+        public Item(String name, String uri, String quality, long size, long time,
+                    long durationMs, int width, int height, String route) {
             this.name = name;
             this.uri = uri;
             this.quality = quality;
             this.size = size;
             this.time = time;
+            this.durationMs = durationMs;
+            this.width = width;
+            this.height = height;
+            this.route = route == null ? "" : route;
         }
 
         public String mime() {
@@ -60,7 +74,11 @@ public final class HistoryStore {
                         obj.optString("uri", ""),
                         obj.optString("quality", ""),
                         obj.optLong("size", 0L),
-                        obj.optLong("time", 0L)));
+                        obj.optLong("time", 0L),
+                        obj.optLong("durationMs", 0L),
+                        obj.optInt("width", 0),
+                        obj.optInt("height", 0),
+                        obj.optString("route", "")));
             }
         } catch (Exception ignored) {
         }
@@ -103,6 +121,10 @@ public final class HistoryStore {
                 obj.put("quality", item.quality);
                 obj.put("size", item.size);
                 obj.put("time", item.time);
+                obj.put("durationMs", item.durationMs);
+                obj.put("width", item.width);
+                obj.put("height", item.height);
+                obj.put("route", item.route);
             } catch (Exception ignored) {
             }
             array.put(obj);

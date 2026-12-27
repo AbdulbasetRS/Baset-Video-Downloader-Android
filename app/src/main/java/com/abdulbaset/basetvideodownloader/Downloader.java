@@ -42,7 +42,7 @@ public class Downloader {
         void onProgress(float percent, long etaSeconds);
 
         void onFinished(String fileName, Uri uri, String quality, long sizeBytes, String saveRoute,
-                        String note);
+                        String note, long durationMs, int width, int height);
 
         void onFailed(String message, String fullLog, boolean instagramBlocked);
     }
@@ -206,8 +206,9 @@ public class Downloader {
                 listener.onStage("saving");
                 Published published = publish(delivered, fileName, saveTree);
                 saveVerified = true;
+                long[] media = mediaDetails(delivered);
                 listener.onFinished(fileName, published.uri, qualityLabel(qualityIndex), size,
-                        published.route, deliveredNote);
+                        published.route, deliveredNote, media[0], (int) media[1], (int) media[2]);
             } catch (Exception saveError) {
                 // the work folder is deliberately kept: it still holds the only copy of the file
                 listener.onFailed(app.getString(R.string.err_save_failed, describe(saveError)),
@@ -557,6 +558,39 @@ public class Downloader {
             kept++;
         }
         return sb.toString();
+    }
+
+    /** {durationMs, width, height} from the file we still have; zeros when it cannot be read. */
+    private static long[] mediaDetails(File file) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        long duration = 0L;
+        int width = 0;
+        int height = 0;
+        try {
+            retriever.setDataSource(file.getAbsolutePath());
+            String value = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (value != null) duration = Long.parseLong(value);
+            String w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+            String h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+            if (w != null) width = Integer.parseInt(w);
+            if (h != null) height = Integer.parseInt(h);
+            String rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            if (rotation != null && width > height) {
+                int degrees = Integer.parseInt(rotation);
+                if (degrees == 90 || degrees == 270) {
+                    int swap = width;
+                    width = height;
+                    height = swap;
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {
+            }
+        }
+        return new long[]{duration, width, height};
     }
 
     private static long durationMillis(File file) {

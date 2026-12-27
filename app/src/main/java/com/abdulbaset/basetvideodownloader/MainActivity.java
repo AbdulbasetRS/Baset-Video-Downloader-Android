@@ -419,7 +419,8 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
 
     @Override
     public void onFinished(final String fileName, final Uri uri, final String quality,
-                           final long sizeBytes, final String saveRoute, final String note) {
+                           final long sizeBytes, final String saveRoute, final String note,
+                           final long durationMs, final int width, final int height) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             busy = false;
@@ -436,8 +437,9 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
                 doneLine = doneLine + "\n" + note;
             }
             doneText.setText(doneLine);
-            HistoryStore.add(MainActivity.this,
-                    new HistoryStore.Item(fileName, uri.toString(), quality, sizeBytes, System.currentTimeMillis()));
+            HistoryStore.add(MainActivity.this, new HistoryStore.Item(
+                    fileName, uri.toString(), quality, sizeBytes, System.currentTimeMillis(),
+                    durationMs, width, height, saveRoute == null ? "" : saveRoute));
             urlInput.setText("");
             page = 0;
             refreshHistory();
@@ -512,7 +514,14 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
                 metaText.append(format.format(new Date(item.time)));
             }
             meta.setText(metaText.toString());
-            row.setOnClickListener(v -> openItem(item));
+
+            final View details = row.findViewById(R.id.itemDetails);
+            bindDetails(row, item, format);
+            row.setOnClickListener(v -> {
+                boolean opening = details.getVisibility() != View.VISIBLE;
+                details.setVisibility(opening ? View.VISIBLE : View.GONE);
+                if (opening) refreshFilePresence(row, item);
+            });
             android.widget.ImageButton open = row.findViewById(R.id.itemOpen);
             if (open != null) {
                 open.setOnClickListener(v -> openItem(item));
@@ -528,6 +537,83 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         pageIndicator.setText(getString(R.string.page_indicator, page + 1, pageCount));
         prevPageButton.setEnabled(page > 0);
         nextPageButton.setEnabled(page < pageCount - 1);
+    }
+
+    /** Fills the expanded panel from what the entry actually recorded; nothing is invented. */
+    private void bindDetails(View row, HistoryStore.Item item, DateFormat format) {
+        TextView name = row.findViewById(R.id.detailName);
+        TextView size = row.findViewById(R.id.detailSize);
+        TextView duration = row.findViewById(R.id.detailDuration);
+        TextView resolution = row.findViewById(R.id.detailResolution);
+        TextView quality = row.findViewById(R.id.detailQuality);
+        TextView location = row.findViewById(R.id.detailLocation);
+        TextView date = row.findViewById(R.id.detailDate);
+
+        setDetail(name, getString(R.string.detail_name, item.name));
+        setDetail(size, item.size > 0 ? getString(R.string.detail_size, formatBytes(item.size)) : null);
+        setDetail(duration, item.durationMs > 0
+                ? getString(R.string.detail_duration, formatDuration(item.durationMs)) : null);
+        setDetail(resolution, item.width > 0 && item.height > 0
+                ? getString(R.string.detail_resolution, item.width + "x" + item.height) : null);
+        setDetail(quality, item.quality == null || item.quality.isEmpty()
+                ? null : getString(R.string.detail_quality, item.quality));
+        if (location != null) {
+            location.setText(item.route == null || item.route.trim().isEmpty()
+                    ? getString(R.string.detail_location_unknown)
+                    : getString(R.string.detail_location, item.route));
+        }
+        setDetail(date, item.time > 0
+                ? getString(R.string.detail_date, format.format(new Date(item.time))) : null);
+    }
+
+    private void setDetail(TextView view, String text) {
+        if (view == null) return;
+        if (text == null || text.trim().isEmpty()) {
+            view.setVisibility(View.GONE);
+        } else {
+            view.setText(text);
+            view.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** A recorded location can still be wrong if the file was removed outside the app. */
+    private void refreshFilePresence(View row, HistoryStore.Item item) {
+        final TextView location = row.findViewById(R.id.detailLocation);
+        if (location == null) return;
+        final String recorded = location.getText().toString();
+        executor.execute(() -> {
+            if (fileStillThere(item)) return;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                location.setText(getString(R.string.detail_location_missing, recorded));
+            });
+        });
+    }
+
+    private boolean fileStillThere(HistoryStore.Item item) {
+        try {
+            Uri uri = Uri.parse(item.uri);
+            if ("file".equals(uri.getScheme())) {
+                String path = uri.getPath();
+                return path != null && new File(path).isFile();
+            }
+            try (android.os.ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "r")) {
+                return pfd != null;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static String formatDuration(long millis) {
+        long totalSeconds = Math.max(0L, millis / 1000L);
+        long hours = totalSeconds / 3600L;
+        long minutes = (totalSeconds % 3600L) / 60L;
+        long seconds = totalSeconds % 60L;
+        if (hours > 0) {
+            return String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds);
+        }
+        return String.format(Locale.US, "%d:%02d", minutes, seconds);
     }
 
     private void confirmDelete(final HistoryStore.Item item) {

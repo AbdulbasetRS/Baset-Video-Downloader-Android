@@ -116,6 +116,15 @@
     <string name="lang_arabic">العربية</string>
     <string name="lang_english">English</string>
     <string name="engine_placeholder">—</string>
+    <string name="detail_name">الملف: %1$s</string>
+    <string name="detail_size">المساحة: %1$s</string>
+    <string name="detail_duration">المدة: %1$s</string>
+    <string name="detail_resolution">الدقة: %1$s</string>
+    <string name="detail_quality">الجودة: %1$s</string>
+    <string name="detail_location">مكان الحفظ: %1$s</string>
+    <string name="detail_location_unknown">مكان الحفظ: مش متسجّل</string>
+    <string name="detail_location_missing">%1$s — الملف مش موجود دلوقتي</string>
+    <string name="detail_date">التاريخ: %1$s</string>
     <string name="err_youtube_blocked">يوتيوب رافض الطلب: بيشك إنه ترافيك غير طبيعي وبيطلب تسجيل دخول (bot check)، وده من يوتيوب مش من التطبيق. جرّب تاني بعد شوية، أو استورد ملف كوكيز من الإعدادات وده بيعدّي الحالة دي.</string>
     <string name="err_youtube_timeout">يوتيوب ماردش على الطلب في الوقت المحدد. غالباً الشبكة أو يوتيوب نفسه بطيء دلوقتي — جرّب تاني بعد شوية.</string>
     <string name="stage_retrying">يوتيوب رفض المحاولة الأولى، بجرّب طريقة تانية…</string>
