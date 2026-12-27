@@ -8,17 +8,29 @@ import org.junit.Test;
 public class FormatExpressionTest {
 
     @Test
-    public void prefersH264AndAacFirst() {
-        String best = Downloader.videoFormat(0);
+    public void instagramPrefersH264AndAac() {
+        String best = Downloader.videoFormat(0, true);
         assertTrue(best.startsWith("bv*[vcodec^=avc1]+ba[acodec^=mp4a]"));
-        assertTrue("the plain fallback must stay", best.endsWith("/b"));
         assertTrue(best.contains("/b[vcodec^=avc1]"));
     }
 
     @Test
-    public void keepsTheHeightCaps() {
+    public void everyOtherSiteTakesTheBestStreamWhateverTheCodec() {
+        String best = Downloader.videoFormat(0, false);
+        assertEquals("bv*+ba/b/b", best);
+        assertTrue("no codec preference outside Instagram", !best.contains("avc1"));
+    }
+
+    @Test
+    public void theChosenQualityStillCapsTheOtherSites() {
+        assertEquals("bv*[height<=720]+ba/b[height<=720]/b", Downloader.videoFormat(2, false));
+        assertEquals("bv*[height<=1080]+ba/b[height<=1080]/b", Downloader.videoFormat(1, false));
+    }
+
+    @Test
+    public void instagramKeepsTheCapsToo() {
         assertEquals("bv*[vcodec^=avc1][height<=720]+ba[acodec^=mp4a]/b[vcodec^=avc1][height<=720]/bv*[height<=720]+ba/b[height<=720]/b",
-                Downloader.videoFormat(2));
+                Downloader.videoFormat(2, true));
     }
 
     @Test

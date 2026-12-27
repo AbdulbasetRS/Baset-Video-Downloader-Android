@@ -79,12 +79,12 @@ public class Downloader {
     }
 
     /**
-     * H.264 + AAC first on every site, Instagram included: that pair plays in every gallery,
-     * chat app and stock player without any work on our side. Instagram usually has such a
-     * rendition (a progressive mp4), and taking it means the file never needs converting.
-     * The plain formats at the end are the fallback for a post that only offers VP9.
+     * Instagram gets H.264 + AAC first: that rendition plays everywhere and means the file never
+     * needs converting. Every other site gets the best rendition the chosen quality allows,
+     * whatever its codec — YouTube serves no H.264 above 1080, and asking for H.264 there would
+     * quietly hand back a smaller picture than the site actually offers.
      */
-    static String videoFormat(int index) {
+    static String videoFormat(int index, boolean instagram) {
         String cap;
         switch (index) {
             case 1: cap = "[height<=1080]"; break;
@@ -93,11 +93,15 @@ public class Downloader {
             case 4: cap = "[height<=360]"; break;
             default: cap = ""; break;
         }
-        return "bv*[vcodec^=avc1]" + cap + "+ba[acodec^=mp4a]"
-                + "/b[vcodec^=avc1]" + cap
-                + "/bv*" + cap + "+ba"
-                + "/b" + cap
-                + "/b";
+        if (instagram) {
+            return "bv*[vcodec^=avc1]" + cap + "+ba[acodec^=mp4a]"
+                    + "/b[vcodec^=avc1]" + cap
+                    + "/bv*" + cap + "+ba"
+                    + "/b" + cap
+                    + "/b";
+        }
+        // the same expression that shipped before 1.9.1: best stream, any codec, no sorting
+        return "bv*" + cap + "+ba/b" + cap + "/b";
     }
 
     /** Blocking. Call from a worker thread. */
@@ -282,6 +286,7 @@ public class Downloader {
      */
     private YoutubeDLRequest buildRequest(String url, int qualityIndex, File workDir,
                                           File cookiesFile, String client) {
+        final boolean instagram = UrlRules.isInstagram(url);
         YoutubeDLRequest request = new YoutubeDLRequest(url);
         request.addOption("--no-playlist");
         request.addOption("--no-mtime");
@@ -302,8 +307,10 @@ public class Downloader {
             request.addOption("--audio-format", "mp3");
             request.addOption("--audio-quality", "0");
         } else {
-            request.addOption("-f", videoFormat(qualityIndex));
-            request.addOption("-S", "vcodec:h264,acodec:aac");
+            request.addOption("-f", videoFormat(qualityIndex, instagram));
+            if (instagram) {
+                request.addOption("-S", "vcodec:h264,acodec:aac");
+            }
             request.addOption("--merge-output-format", "mp4");
             // a second opinion on the codecs, from the tool that produced the file
             request.addOption("--no-simulate");
