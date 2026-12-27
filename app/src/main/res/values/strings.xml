@@ -123,13 +123,13 @@
     <string name="detail_quality">الجودة: %1$s</string>
     <string name="detail_location">مكان الحفظ: %1$s</string>
     <string name="detail_location_unknown">مكان الحفظ: مش متسجّل</string>
-    <string name="detail_location_missing">%1$s — الملف مش موجود دلوقتي</string>
+    <string name="detail_location_missing">%1$s\nالملف مش موجود دلوقتي</string>
     <string name="detail_date">التاريخ: %1$s</string>
     <string name="err_youtube_blocked">يوتيوب رافض الطلب: بيشك إنه ترافيك غير طبيعي وبيطلب تسجيل دخول (bot check)، وده من يوتيوب مش من التطبيق. جرّب تاني بعد شوية، أو استورد ملف كوكيز من الإعدادات وده بيعدّي الحالة دي.</string>
     <string name="err_youtube_timeout">يوتيوب ماردش على الطلب في الوقت المحدد. غالباً الشبكة أو يوتيوب نفسه بطيء دلوقتي — جرّب تاني بعد شوية.</string>
     <string name="stage_retrying">يوتيوب رفض المحاولة الأولى، بجرّب طريقة تانية…</string>
     <string name="err_save_routes">مقدرتش أحفظ الملف في أي مكان: %1$s</string>
-    <string name="route_app_folder">مجلد التطبيق: %1$s</string>
+    <string name="route_app_folder">في مجلد التطبيق — مجلد %1$s</string>
     <string name="engine_banner_old">المحرك اللي شغال دلوقتي قديم: yt-dlp %1$s. إنستجرام ويوتيوب ممكن يفشلوا بسبب كده.</string>
     <string name="engine_banner_unknown">مش قادر أتأكد من إصدار المحرك اللي شغال. التحميل ممكن يفشل.</string>
     <string name="engine_banner_error">آخر محاولة تحديث: %1$s</string>
@@ -154,8 +154,15 @@
     <string name="delete_done">تم حذف الملف</string>
     <string name="delete_failed">مقدرتش أحذف الملف: %1$s</string>
     <string name="delete_missing">الملف مش موجود أصلاً، شيلت السجل بس</string>
-    <string name="route_media_store">تم التحقق من الوسائط (%1$s)</string>
-    <string name="route_custom_folder">المجلد اللي اخترته</string>
-    <string name="route_file_scan">ملف مباشر + فحص الوسائط (Download/Baset Video Downloader)</string>
+    <string name="route_gallery_video">في معرض الصور — مجلد %1$s</string>
+    <string name="route_gallery_video_plain">في معرض الصور</string>
+    <string name="route_gallery_audio">في تطبيق الموسيقى — مجلد %1$s</string>
+    <string name="route_gallery_audio_plain">في تطبيق الموسيقى</string>
+    <string name="route_downloads">في مجلد التنزيلات — مجلد %1$s</string>
+    <string name="route_downloads_plain">في مجلد التنزيلات</string>
+    <string name="route_custom_folder_plain">في المجلد اللي اخترته</string>
+    <string name="route_app_folder_plain">في مجلد التطبيق</string>
+    <string name="route_custom_folder">في المجلد اللي اخترته: %1$s</string>
+    
     <string name="about_license_value">MIT</string>
 </resources>

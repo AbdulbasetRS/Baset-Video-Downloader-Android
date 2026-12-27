@@ -42,7 +42,8 @@ public class Downloader {
         void onProgress(float percent, long etaSeconds);
 
         void onFinished(String fileName, Uri uri, String quality, long sizeBytes, String saveRoute,
-                        String note, long durationMs, int width, int height);
+                        String routeCode, String folder, String note,
+                        long durationMs, int width, int height);
 
         void onFailed(String message, String fullLog, boolean instagramBlocked);
     }
@@ -51,11 +52,19 @@ public class Downloader {
 
     public static final class Published {
         public final Uri uri;
+        /** Where it went, in words a person would use; shown on the finished card. */
         public final String route;
+        /** Machine-readable route for the history: gallery_video, gallery_audio, app_folder,
+         *  public_folder or custom. Never shown as is. */
+        public final String code;
+        /** Folder the file sits in, when the route has one. */
+        public final String folder;
 
-        Published(Uri uri, String route) {
+        Published(Uri uri, String code, String folder, String route) {
             this.uri = uri;
             this.route = route;
+            this.code = code;
+            this.folder = folder == null ? "" : folder;
         }
     }
 
@@ -208,7 +217,8 @@ public class Downloader {
                 saveVerified = true;
                 long[] media = mediaDetails(delivered);
                 listener.onFinished(fileName, published.uri, qualityLabel(qualityIndex), size,
-                        published.route, deliveredNote, media[0], (int) media[1], (int) media[2]);
+                        published.route, published.code, published.folder, deliveredNote,
+                        media[0], (int) media[1], (int) media[2]);
             } catch (Exception saveError) {
                 // the work folder is deliberately kept: it still holds the only copy of the file
                 listener.onFailed(app.getString(R.string.err_save_failed, describe(saveError)),
@@ -609,6 +619,11 @@ public class Downloader {
         }
     }
 
+    /** Keeps a Latin or numeric run in its own direction inside an Arabic sentence. */
+    static String isolate(String text) {
+        return text == null ? "" : "\u2068" + text + "\u2069";
+    }
+
     private static String stripExtension(String name) {
         int dot = name.lastIndexOf('.');
         return dot > 0 ? name.substring(0, dot) : name;
@@ -633,7 +648,10 @@ public class Downloader {
         String mime = mimeFor(fileName);
         if (saveTree != null) {
             Uri document = publishToTree(source, fileName, mime, saveTree);
-            return new Published(document, app.getString(R.string.route_custom_folder));
+            String folder = SaveLocation.displayName(app);
+            if (folder == null || folder.trim().isEmpty()) folder = SUBFOLDER;
+            return new Published(document, "custom", folder,
+                    app.getString(R.string.route_custom_folder, isolate(folder)));
         }
 
         StringBuilder failures = new StringBuilder();
@@ -715,7 +733,13 @@ public class Downloader {
             done.put(MediaStore.MediaColumns.IS_PENDING, 0);
             app.getContentResolver().update(target, done, null, null);
             if (rowIsUsable(target, source.length())) {
-                return new Published(target, app.getString(R.string.route_media_store, relativePath));
+                String folder = relativePath.contains("/")
+                        ? relativePath.substring(relativePath.indexOf('/') + 1) : relativePath;
+                String code = mime.startsWith("audio/") ? "gallery_audio" : "gallery_video";
+                return new Published(target, code, folder,
+                        app.getString("gallery_audio".equals(code)
+                                ? R.string.route_gallery_audio : R.string.route_gallery_video,
+                                isolate(folder)));
             }
             // the provider accepted the row but not the file: drop the row and let the caller
             // try the next route
@@ -753,8 +777,8 @@ public class Downloader {
         if (!dest.exists() || dest.length() != source.length()) {
             throw new IOException(app.getString(R.string.err_media_write));
         }
-        return new Published(Uri.fromFile(dest),
-                app.getString(R.string.route_app_folder, dir.getAbsolutePath()));
+        return new Published(Uri.fromFile(dest), "app_folder", SUBFOLDER,
+                app.getString(R.string.route_app_folder, isolate(SUBFOLDER)));
     }
 
     /** Plain file write into the public Download folder, then ask the scanner to index it. */
@@ -777,7 +801,8 @@ public class Downloader {
         if (!dest.exists() || dest.length() != source.length()) {
             throw new IOException(app.getString(R.string.err_media_write));
         }
-        return new Published(Uri.fromFile(dest), app.getString(R.string.route_file_scan));
+        return new Published(Uri.fromFile(dest), "public_folder", SUBFOLDER,
+                app.getString(R.string.route_downloads, isolate(SUBFOLDER)));
     }
 
     /**

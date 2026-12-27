@@ -124,13 +124,13 @@
     <string name="detail_quality">Quality: %1$s</string>
     <string name="detail_location">Saved in: %1$s</string>
     <string name="detail_location_unknown">Saved in: not recorded</string>
-    <string name="detail_location_missing">%1$s — the file is not there now</string>
+    <string name="detail_location_missing">%1$s\nThe file is not there now</string>
     <string name="detail_date">Date: %1$s</string>
     <string name="err_youtube_blocked">YouTube refused the request: it suspects automated traffic and wants a sign-in (its bot check). That is YouTube, not the app. Try again in a little while, or import a cookies file in Settings, which gets past it.</string>
     <string name="err_youtube_timeout">YouTube did not answer in time. The network or YouTube itself is slow right now — try again in a little while.</string>
     <string name="stage_retrying">YouTube refused the first attempt, trying another route…</string>
     <string name="err_save_routes">Could not save the file anywhere: %1$s</string>
-    <string name="route_app_folder">App folder: %1$s</string>
+    <string name="route_app_folder">In the app folder, %1$s</string>
     <string name="engine_banner_old">The engine running now is old: yt-dlp %1$s. Instagram and YouTube can fail because of that.</string>
     <string name="engine_banner_unknown">Cannot confirm which engine version is running. Downloads may fail.</string>
     <string name="engine_banner_error">Last update attempt: %1$s</string>
@@ -155,8 +155,15 @@
     <string name="delete_done">File deleted</string>
     <string name="delete_failed">Could not delete the file: %1$s</string>
     <string name="delete_missing">The file was already gone, only the entry was removed</string>
-    <string name="route_media_store">Media verified (%1$s)</string>
-    <string name="route_custom_folder">the chosen folder</string>
-    <string name="route_file_scan">Direct file + media scan (Download)</string>
+    <string name="route_gallery_video">In your gallery, folder %1$s</string>
+    <string name="route_gallery_video_plain">In your gallery</string>
+    <string name="route_gallery_audio">In your music app, folder %1$s</string>
+    <string name="route_gallery_audio_plain">In your music app</string>
+    <string name="route_downloads">In the Downloads folder, %1$s</string>
+    <string name="route_downloads_plain">In the Downloads folder</string>
+    <string name="route_custom_folder_plain">In the folder you chose</string>
+    <string name="route_app_folder_plain">In the app folder</string>
+    <string name="route_custom_folder">In the folder you chose: %1$s</string>
+    
     <string name="about_license_value">MIT</string>
 </resources>

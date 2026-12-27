@@ -187,7 +187,7 @@ public class ScreenshotTest {
         HistoryStore.add(app, new HistoryStore.Item(
                 "Baset Video Downloader - شرح البرنامج.mp4", "content://media/external/video/media/1",
                 "MP4 1080p", 48L * 1024 * 1024, now - 3600_000L,
-                125_000L, 1080, 1920, "MediaStore row verified (Movies/Baset Video Downloader)"));
+                125_000L, 1080, 1920, "gallery_video", "Baset Video Downloader"));
         HistoryStore.add(app, new HistoryStore.Item(
                 "أغنية هادية.mp3", "content://media/external/audio/media/2",
                 "MP3", 4L * 1024 * 1024, now - 26 * 3600_000L));
@@ -221,8 +221,9 @@ public class ScreenshotTest {
         url.setText("https://www.instagram.com/p/DhDdbM6Rbt3/");
         activity.onStage("saving");
         activity.onFinished("DhDdbM6Rbt3.mp4", android.net.Uri.parse("content://media/external/video/media/42"),
-                "MP4 أفضل جودة", 5_703_424L, "MediaStore row verified (Movies/Baset Video Downloader)", null,
-                29_250L, 1080, 1920);
+                "MP4 أفضل جودة", 5_703_424L,
+                "في معرض الصور — مجلد Baset Video Downloader",
+                "gallery_video", "Baset Video Downloader", null, 29_250L, 1080, 1920);
         capture(activity, "shot_7_done.png");
     }
 

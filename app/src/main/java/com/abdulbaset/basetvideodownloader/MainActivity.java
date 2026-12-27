@@ -419,7 +419,8 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
 
     @Override
     public void onFinished(final String fileName, final Uri uri, final String quality,
-                           final long sizeBytes, final String saveRoute, final String note,
+                           final long sizeBytes, final String saveRoute, final String routeCode,
+                           final String folder, final String note,
                            final long durationMs, final int width, final int height) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
@@ -439,7 +440,8 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             doneText.setText(doneLine);
             HistoryStore.add(MainActivity.this, new HistoryStore.Item(
                     fileName, uri.toString(), quality, sizeBytes, System.currentTimeMillis(),
-                    durationMs, width, height, saveRoute == null ? "" : saveRoute));
+                    durationMs, width, height,
+                    routeCode == null ? "" : routeCode, folder == null ? "" : folder));
             urlInput.setText("");
             page = 0;
             refreshHistory();
@@ -503,15 +505,16 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
             name.setText(item.name);
 
             StringBuilder metaText = new StringBuilder();
-            if (item.quality != null && !item.quality.isEmpty()) metaText.append(item.quality);
+            if (item.quality != null && !item.quality.isEmpty()) {
+                metaText.append(isolate(item.quality));
+            }
             if (item.size > 0) {
                 if (metaText.length() > 0) metaText.append(" • ");
-                // keep "12.4 MB" together inside the RTL line
-                metaText.append('\u202A').append(formatBytes(item.size)).append('\u202C');
+                metaText.append(isolate(formatBytes(item.size)));
             }
             if (item.time > 0) {
                 if (metaText.length() > 0) metaText.append(" • ");
-                metaText.append(format.format(new Date(item.time)));
+                metaText.append(isolate(format.format(new Date(item.time))));
             }
             meta.setText(metaText.toString());
 
@@ -549,21 +552,57 @@ public class MainActivity extends AppCompatActivity implements Downloader.Listen
         TextView location = row.findViewById(R.id.detailLocation);
         TextView date = row.findViewById(R.id.detailDate);
 
-        setDetail(name, getString(R.string.detail_name, item.name));
-        setDetail(size, item.size > 0 ? getString(R.string.detail_size, formatBytes(item.size)) : null);
+        setDetail(name, getString(R.string.detail_name, isolate(item.name)));
+        setDetail(size, item.size > 0
+                ? getString(R.string.detail_size, isolate(formatBytes(item.size))) : null);
         setDetail(duration, item.durationMs > 0
-                ? getString(R.string.detail_duration, formatDuration(item.durationMs)) : null);
+                ? getString(R.string.detail_duration, isolate(formatDuration(item.durationMs))) : null);
         setDetail(resolution, item.width > 0 && item.height > 0
-                ? getString(R.string.detail_resolution, item.width + "x" + item.height) : null);
+                ? getString(R.string.detail_resolution, isolate(item.width + "\u00D7" + item.height)) : null);
         setDetail(quality, item.quality == null || item.quality.isEmpty()
-                ? null : getString(R.string.detail_quality, item.quality));
+                ? null : getString(R.string.detail_quality, isolate(item.quality)));
         if (location != null) {
-            location.setText(item.route == null || item.route.trim().isEmpty()
+            String where = routeText(item.routeCode, item.folder);
+            location.setText(where == null
                     ? getString(R.string.detail_location_unknown)
-                    : getString(R.string.detail_location, item.route));
+                    : getString(R.string.detail_location, where));
         }
         setDetail(date, item.time > 0
-                ? getString(R.string.detail_date, format.format(new Date(item.time))) : null);
+                ? getString(R.string.detail_date, isolate(format.format(new Date(item.time)))) : null);
+    }
+
+    /**
+     * Where a saved file actually is, in words a person would use. The route code is internal
+     * and never shown; a folder name keeps its own direction inside the Arabic sentence.
+     */
+    private String routeText(String code, String folder) {
+        if (code == null || code.trim().isEmpty()) return null;
+        String name = folder == null || folder.trim().isEmpty() ? null : isolate(folder);
+        switch (code) {
+            case "gallery_video":
+                return name == null ? getString(R.string.route_gallery_video_plain)
+                        : getString(R.string.route_gallery_video, name);
+            case "gallery_audio":
+                return name == null ? getString(R.string.route_gallery_audio_plain)
+                        : getString(R.string.route_gallery_audio, name);
+            case "app_folder":
+                return name == null ? getString(R.string.route_app_folder_plain)
+                        : getString(R.string.route_app_folder, name);
+            case "public_folder":
+                return name == null ? getString(R.string.route_downloads_plain)
+                        : getString(R.string.route_downloads, name);
+            case "custom":
+                return name == null ? getString(R.string.route_custom_folder_plain)
+                        : getString(R.string.route_custom_folder, name);
+            default:
+                return null;
+        }
+    }
+
+    /** Keeps a Latin or numeric run in its own direction inside an Arabic sentence. */
+    static String isolate(String text) {
+        if (text == null) return "";
+        return "\u2068" + text + "\u2069";
     }
 
     private void setDetail(TextView view, String text) {
